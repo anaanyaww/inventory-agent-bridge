@@ -14,6 +14,8 @@ from inventory_agent_bridge.auth.oauth import OAuthClient
 from inventory_agent_bridge.auth.tokens import KeyringTokenStore, Profile, TokenStore, token_key
 from inventory_agent_bridge.config import Settings
 from inventory_agent_bridge.store import Store
+from inventory_agent_bridge.zoho.client import RUNTIME_WRITES, SEED_WRITES, ZohoClient
+from inventory_agent_bridge.zoho.governor import Limits, RateGovernor
 
 HTTP_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -32,6 +34,8 @@ class Runtime:
     token_store: TokenStore
     oauth: OAuthClient
     tokens: TokenManager
+    governor: RateGovernor
+    zoho: ZohoClient
 
     @property
     def token_key(self) -> str:
@@ -72,8 +76,27 @@ async def open_runtime(
         key=token_key(dc.code, settings.zoho_client_id, profile),
         lock_path=settings.iab_state_dir / f"token-{profile}.lock",
     )
+    governor = RateGovernor(
+        store,
+        scope=f"{dc.code}:{settings.zoho_client_id}",
+        limits=Limits(
+            per_minute=settings.iab_per_minute,
+            concurrency=settings.iab_concurrency,
+            daily_budget=settings.iab_daily_budget,
+            max_wait_s=settings.iab_max_wait_s,
+        ),
+    )
+    org_key = f"organization_id:{dc.code}:{settings.zoho_client_id}"
+    zoho = ZohoClient(
+        http=client,
+        tokens=manager,
+        governor=governor,
+        organization_id=settings.zoho_organization_id or store.get(org_key),
+        allowed_writes=SEED_WRITES if profile == "seed" else RUNTIME_WRITES,
+        deadline_s=settings.iab_call_deadline_s,
+    )
     try:
-        yield Runtime(settings, dc, profile, client, store, tstore, oauth, manager)
+        yield Runtime(settings, dc, profile, client, store, tstore, oauth, manager, governor, zoho)
     finally:
         store.close()
         if own_http:

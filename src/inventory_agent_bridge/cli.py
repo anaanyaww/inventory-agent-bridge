@@ -22,11 +22,8 @@ from inventory_agent_bridge.auth.tokens import Profile
 from inventory_agent_bridge.config import ConfigError, load_settings
 from inventory_agent_bridge.observability import configure_logging
 from inventory_agent_bridge.runtime import Runtime, open_runtime
-from inventory_agent_bridge.zoho.organizations import (
-    Organization,
-    ZohoApiError,
-    list_organizations,
-)
+from inventory_agent_bridge.zoho.errors import ZohoError
+from inventory_agent_bridge.zoho.organizations import Organization, list_organizations
 
 
 def _say(message: str = "") -> None:
@@ -40,11 +37,15 @@ def _notify(message: str) -> None:
 def _select_org(rt: Runtime, orgs: list[Organization]) -> Organization | None:
     configured = rt.settings.zoho_organization_id
     if configured:
-        return next((o for o in orgs if o.organization_id == configured), None)
+        found = next((o for o in orgs if o.organization_id == configured), None)
+        if found:
+            rt.zoho.organization_id = found.organization_id
+        return found
     chosen = orgs[0] if len(orgs) == 1 else next((o for o in orgs if o.is_default), None)
     if chosen is None:
         return None
     rt.store.set(rt.org_state_key, chosen.organization_id)
+    rt.zoho.organization_id = chosen.organization_id
     return chosen
 
 
@@ -74,7 +75,7 @@ async def _auth_login(profile: Profile, open_browser: bool) -> int:
             notify=_notify,
         )
         _say(f"Logged in (profile={profile}, dc={rt.dc.code}). Token stored in the OS keychain.")
-        orgs = await list_organizations(rt.http, rt.tokens)
+        orgs = await list_organizations(rt.zoho)
         _say("Organizations:")
         _print_orgs(rt, orgs)
     return 0
@@ -95,9 +96,22 @@ async def _auth_status(profile: Profile) -> int:
         _say(f"Access token:   valid for ~{minutes} min (auto-refreshes)")
         _say(f"Refreshes now:  {rt.tokens.refresh_count}")
         _say(f"Scopes:         {', '.join(tokens.scopes)}")
-        orgs = await list_organizations(rt.http, rt.tokens)
+        orgs = await list_organizations(rt.zoho)
         _say("Organizations:")
         _print_orgs(rt, orgs)
+    return 0
+
+
+async def _quota() -> int:
+    settings = load_settings()
+    async with open_runtime(settings) as rt:
+        snap = rt.governor.snapshot()
+        _say(f"Last minute:   {snap.minute_used}/{snap.minute_limit} calls (Zoho cap 100/min)")
+        _say(f"Last 24 hours: {snap.day_used}/{snap.day_budget} calls (Zoho Free cap 1000/day)")
+        _say(f"Remaining:     {snap.day_remaining} today, {snap.minute_remaining} this minute")
+        if snap.cooldown_reason:
+            _say(f"Cooldown:      {snap.cooldown_reason}, {snap.cooldown_remaining_s:.0f}s left")
+        _say(f"Ledger:        {rt.store.path}")
     return 0
 
 
@@ -126,6 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"iab {__version__}")
     commands = parser.add_subparsers(dest="command", metavar="<command>")
 
+    commands.add_parser("quota", help="show Zoho API usage from the local ledger (no API call)")
     auth = commands.add_parser("auth", help="log in to Zoho and manage tokens")
     auth_cmds = auth.add_subparsers(dest="auth_command", metavar="<action>", required=True)
     for name, help_text in (
@@ -153,6 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
     profile = cast(Profile, getattr(args, "profile", "runtime"))
     try:
+        if args.command == "quota":
+            return asyncio.run(_quota())
         if args.command == "auth":
             if args.auth_command == "scopes":
                 _say(",".join(SCOPES[profile]))
@@ -163,7 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return asyncio.run(_auth_status(profile))
             if args.auth_command == "logout":
                 return asyncio.run(_auth_logout(profile))
-    except (ConfigError, AuthError, ZohoApiError) as exc:
+    except (ConfigError, AuthError, ZohoError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 2  # pragma: no cover - argparse rejects unknown commands first

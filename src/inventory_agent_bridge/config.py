@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     iab_state_dir: Path = Field(default_factory=_default_state_dir)
     iab_log_level: str = "INFO"
 
+    # Self-imposed limits, deliberately below Zoho Free (100/min, 5 concurrent, 1000/day).
+    iab_per_minute: int = Field(default=60, ge=1, le=100)
+    iab_concurrency: int = Field(default=3, ge=1, le=5)
+    iab_daily_budget: int = Field(default=800, ge=1, le=1000)
+    iab_max_wait_s: float = Field(default=3.0, ge=0, le=30)
+    iab_call_deadline_s: float = Field(default=20.0, ge=1, le=120)
+
     def require_oauth_client(self) -> None:
         missing = [
             name
