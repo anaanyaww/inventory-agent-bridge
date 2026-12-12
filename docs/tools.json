@@ -1712,6 +1712,1118 @@
     ],
     "all": [
       {
+        "name": "propose_stock_adjustment",
+        "title": "Propose stock adjustment",
+        "description": "Propose a stock adjustment for one item. Nothing changes in Zoho until a human\n        approves it in their own terminal; then call execute_approved_change.",
+        "inputSchema": {
+          "properties": {
+            "quantity_delta": {
+              "description": "Units to add (+) or remove (-); not 0.",
+              "maximum": 50,
+              "minimum": -50,
+              "title": "Quantity Delta",
+              "type": "integer"
+            },
+            "reason": {
+              "enum": [
+                "damaged",
+                "stocktake_correction",
+                "lost",
+                "returned_to_stock"
+              ],
+              "title": "Reason",
+              "type": "string"
+            },
+            "item_id": {
+              "anyOf": [
+                {
+                  "description": "Zoho record id (digits).",
+                  "pattern": "^\\d{1,25}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Item Id"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._/-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sku"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Note"
+            }
+          },
+          "required": [
+            "quantity_delta",
+            "reason"
+          ],
+          "title": "propose_stock_adjustmentArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "$defs": {
+            "ChangePreview": {
+              "properties": {
+                "field_name": {
+                  "description": "What changes: 'stock_on_hand' or 'reorder_level'.",
+                  "title": "Field Name",
+                  "type": "string"
+                },
+                "before": {
+                  "title": "Before",
+                  "type": "number"
+                },
+                "after": {
+                  "title": "After",
+                  "type": "number"
+                },
+                "delta": {
+                  "title": "Delta",
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Reason"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Note"
+                }
+              },
+              "required": [
+                "field_name",
+                "before",
+                "after",
+                "delta"
+              ],
+              "title": "ChangePreview",
+              "type": "object"
+            },
+            "Meta": {
+              "description": "Cost and freshness of this answer, so agents and operators can reason about quota.",
+              "properties": {
+                "zoho_calls": {
+                  "default": 0,
+                  "description": "Zoho API calls this tool call made (0 = cache).",
+                  "title": "Zoho Calls",
+                  "type": "integer"
+                },
+                "cache_hit": {
+                  "default": false,
+                  "title": "Cache Hit",
+                  "type": "boolean"
+                },
+                "quota_day_remaining": {
+                  "default": 0,
+                  "description": "Calls left in the rolling 24h budget.",
+                  "title": "Quota Day Remaining",
+                  "type": "integer"
+                },
+                "quota_minute_remaining": {
+                  "default": 0,
+                  "title": "Quota Minute Remaining",
+                  "type": "integer"
+                },
+                "duration_ms": {
+                  "default": 0,
+                  "title": "Duration Ms",
+                  "type": "integer"
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "ProposalView": {
+              "properties": {
+                "proposal_id": {
+                  "title": "Proposal Id",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "stock_adjustment",
+                    "reorder_level"
+                  ],
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "pending_approval",
+                    "approved",
+                    "rejected",
+                    "executing",
+                    "executed",
+                    "failed",
+                    "outcome_unknown",
+                    "expired"
+                  ],
+                  "title": "Status",
+                  "type": "string"
+                },
+                "item_id": {
+                  "title": "Item Id",
+                  "type": "string"
+                },
+                "sku": {
+                  "title": "Sku",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "Name",
+                  "type": "string"
+                },
+                "preview": {
+                  "$ref": "#/$defs/ChangePreview"
+                },
+                "expires_at": {
+                  "title": "Expires At",
+                  "type": "string"
+                },
+                "approved_by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved By"
+                },
+                "approved_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved At"
+                },
+                "executed_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Executed At"
+                },
+                "zoho_reference": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Zoho record id of the executed change.",
+                  "title": "Zoho Reference"
+                },
+                "detail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Detail"
+                }
+              },
+              "required": [
+                "proposal_id",
+                "kind",
+                "status",
+                "item_id",
+                "sku",
+                "name",
+                "preview",
+                "expires_at"
+              ],
+              "title": "ProposalView",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "proposal": {
+              "$ref": "#/$defs/ProposalView"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "meta": {
+              "$ref": "#/$defs/Meta"
+            }
+          },
+          "required": [
+            "proposal",
+            "next_step"
+          ],
+          "title": "ProposalResult",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "propose_reorder_level_change",
+        "title": "Propose reorder level",
+        "description": "Propose a new reorder level for one item. Needs human approval before it applies.",
+        "inputSchema": {
+          "properties": {
+            "new_reorder_level": {
+              "maximum": 100000,
+              "minimum": 0,
+              "title": "New Reorder Level",
+              "type": "integer"
+            },
+            "item_id": {
+              "anyOf": [
+                {
+                  "description": "Zoho record id (digits).",
+                  "pattern": "^\\d{1,25}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Item Id"
+            },
+            "sku": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._/-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sku"
+            }
+          },
+          "required": [
+            "new_reorder_level"
+          ],
+          "title": "propose_reorder_level_changeArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "$defs": {
+            "ChangePreview": {
+              "properties": {
+                "field_name": {
+                  "description": "What changes: 'stock_on_hand' or 'reorder_level'.",
+                  "title": "Field Name",
+                  "type": "string"
+                },
+                "before": {
+                  "title": "Before",
+                  "type": "number"
+                },
+                "after": {
+                  "title": "After",
+                  "type": "number"
+                },
+                "delta": {
+                  "title": "Delta",
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Reason"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Note"
+                }
+              },
+              "required": [
+                "field_name",
+                "before",
+                "after",
+                "delta"
+              ],
+              "title": "ChangePreview",
+              "type": "object"
+            },
+            "Meta": {
+              "description": "Cost and freshness of this answer, so agents and operators can reason about quota.",
+              "properties": {
+                "zoho_calls": {
+                  "default": 0,
+                  "description": "Zoho API calls this tool call made (0 = cache).",
+                  "title": "Zoho Calls",
+                  "type": "integer"
+                },
+                "cache_hit": {
+                  "default": false,
+                  "title": "Cache Hit",
+                  "type": "boolean"
+                },
+                "quota_day_remaining": {
+                  "default": 0,
+                  "description": "Calls left in the rolling 24h budget.",
+                  "title": "Quota Day Remaining",
+                  "type": "integer"
+                },
+                "quota_minute_remaining": {
+                  "default": 0,
+                  "title": "Quota Minute Remaining",
+                  "type": "integer"
+                },
+                "duration_ms": {
+                  "default": 0,
+                  "title": "Duration Ms",
+                  "type": "integer"
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "ProposalView": {
+              "properties": {
+                "proposal_id": {
+                  "title": "Proposal Id",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "stock_adjustment",
+                    "reorder_level"
+                  ],
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "pending_approval",
+                    "approved",
+                    "rejected",
+                    "executing",
+                    "executed",
+                    "failed",
+                    "outcome_unknown",
+                    "expired"
+                  ],
+                  "title": "Status",
+                  "type": "string"
+                },
+                "item_id": {
+                  "title": "Item Id",
+                  "type": "string"
+                },
+                "sku": {
+                  "title": "Sku",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "Name",
+                  "type": "string"
+                },
+                "preview": {
+                  "$ref": "#/$defs/ChangePreview"
+                },
+                "expires_at": {
+                  "title": "Expires At",
+                  "type": "string"
+                },
+                "approved_by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved By"
+                },
+                "approved_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved At"
+                },
+                "executed_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Executed At"
+                },
+                "zoho_reference": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Zoho record id of the executed change.",
+                  "title": "Zoho Reference"
+                },
+                "detail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Detail"
+                }
+              },
+              "required": [
+                "proposal_id",
+                "kind",
+                "status",
+                "item_id",
+                "sku",
+                "name",
+                "preview",
+                "expires_at"
+              ],
+              "title": "ProposalView",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "proposal": {
+              "$ref": "#/$defs/ProposalView"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "meta": {
+              "$ref": "#/$defs/Meta"
+            }
+          },
+          "required": [
+            "proposal",
+            "next_step"
+          ],
+          "title": "ProposalResult",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "execute_approved_change",
+        "title": "Execute approved change",
+        "description": "Apply a proposal that a human has approved. Refuses unapproved, expired or stale\n        proposals. Safe to call twice: a second call reports the first result.",
+        "inputSchema": {
+          "properties": {
+            "proposal_id": {
+              "description": "e.g. CHG-1A2B3C4D",
+              "pattern": "^CHG-[0-9A-F]{8}$",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "proposal_id"
+          ],
+          "title": "execute_approved_changeArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "$defs": {
+            "ChangePreview": {
+              "properties": {
+                "field_name": {
+                  "description": "What changes: 'stock_on_hand' or 'reorder_level'.",
+                  "title": "Field Name",
+                  "type": "string"
+                },
+                "before": {
+                  "title": "Before",
+                  "type": "number"
+                },
+                "after": {
+                  "title": "After",
+                  "type": "number"
+                },
+                "delta": {
+                  "title": "Delta",
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Reason"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Note"
+                }
+              },
+              "required": [
+                "field_name",
+                "before",
+                "after",
+                "delta"
+              ],
+              "title": "ChangePreview",
+              "type": "object"
+            },
+            "Meta": {
+              "description": "Cost and freshness of this answer, so agents and operators can reason about quota.",
+              "properties": {
+                "zoho_calls": {
+                  "default": 0,
+                  "description": "Zoho API calls this tool call made (0 = cache).",
+                  "title": "Zoho Calls",
+                  "type": "integer"
+                },
+                "cache_hit": {
+                  "default": false,
+                  "title": "Cache Hit",
+                  "type": "boolean"
+                },
+                "quota_day_remaining": {
+                  "default": 0,
+                  "description": "Calls left in the rolling 24h budget.",
+                  "title": "Quota Day Remaining",
+                  "type": "integer"
+                },
+                "quota_minute_remaining": {
+                  "default": 0,
+                  "title": "Quota Minute Remaining",
+                  "type": "integer"
+                },
+                "duration_ms": {
+                  "default": 0,
+                  "title": "Duration Ms",
+                  "type": "integer"
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "ProposalView": {
+              "properties": {
+                "proposal_id": {
+                  "title": "Proposal Id",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "stock_adjustment",
+                    "reorder_level"
+                  ],
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "pending_approval",
+                    "approved",
+                    "rejected",
+                    "executing",
+                    "executed",
+                    "failed",
+                    "outcome_unknown",
+                    "expired"
+                  ],
+                  "title": "Status",
+                  "type": "string"
+                },
+                "item_id": {
+                  "title": "Item Id",
+                  "type": "string"
+                },
+                "sku": {
+                  "title": "Sku",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "Name",
+                  "type": "string"
+                },
+                "preview": {
+                  "$ref": "#/$defs/ChangePreview"
+                },
+                "expires_at": {
+                  "title": "Expires At",
+                  "type": "string"
+                },
+                "approved_by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved By"
+                },
+                "approved_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved At"
+                },
+                "executed_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Executed At"
+                },
+                "zoho_reference": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Zoho record id of the executed change.",
+                  "title": "Zoho Reference"
+                },
+                "detail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Detail"
+                }
+              },
+              "required": [
+                "proposal_id",
+                "kind",
+                "status",
+                "item_id",
+                "sku",
+                "name",
+                "preview",
+                "expires_at"
+              ],
+              "title": "ProposalView",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "proposal": {
+              "$ref": "#/$defs/ProposalView"
+            },
+            "already_executed": {
+              "description": "True if this proposal had been executed before.",
+              "title": "Already Executed",
+              "type": "boolean"
+            },
+            "meta": {
+              "$ref": "#/$defs/Meta"
+            }
+          },
+          "required": [
+            "proposal",
+            "already_executed"
+          ],
+          "title": "ExecuteResult",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      },
+      {
+        "name": "get_change_status",
+        "title": "Change status",
+        "description": "Status of a proposed change (pending, approved, executed, expired...).",
+        "inputSchema": {
+          "properties": {
+            "proposal_id": {
+              "description": "e.g. CHG-1A2B3C4D",
+              "pattern": "^CHG-[0-9A-F]{8}$",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "proposal_id"
+          ],
+          "title": "get_change_statusArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "$defs": {
+            "ChangePreview": {
+              "properties": {
+                "field_name": {
+                  "description": "What changes: 'stock_on_hand' or 'reorder_level'.",
+                  "title": "Field Name",
+                  "type": "string"
+                },
+                "before": {
+                  "title": "Before",
+                  "type": "number"
+                },
+                "after": {
+                  "title": "After",
+                  "type": "number"
+                },
+                "delta": {
+                  "title": "Delta",
+                  "type": "number"
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Reason"
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Note"
+                }
+              },
+              "required": [
+                "field_name",
+                "before",
+                "after",
+                "delta"
+              ],
+              "title": "ChangePreview",
+              "type": "object"
+            },
+            "Meta": {
+              "description": "Cost and freshness of this answer, so agents and operators can reason about quota.",
+              "properties": {
+                "zoho_calls": {
+                  "default": 0,
+                  "description": "Zoho API calls this tool call made (0 = cache).",
+                  "title": "Zoho Calls",
+                  "type": "integer"
+                },
+                "cache_hit": {
+                  "default": false,
+                  "title": "Cache Hit",
+                  "type": "boolean"
+                },
+                "quota_day_remaining": {
+                  "default": 0,
+                  "description": "Calls left in the rolling 24h budget.",
+                  "title": "Quota Day Remaining",
+                  "type": "integer"
+                },
+                "quota_minute_remaining": {
+                  "default": 0,
+                  "title": "Quota Minute Remaining",
+                  "type": "integer"
+                },
+                "duration_ms": {
+                  "default": 0,
+                  "title": "Duration Ms",
+                  "type": "integer"
+                }
+              },
+              "title": "Meta",
+              "type": "object"
+            },
+            "ProposalView": {
+              "properties": {
+                "proposal_id": {
+                  "title": "Proposal Id",
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "stock_adjustment",
+                    "reorder_level"
+                  ],
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "status": {
+                  "enum": [
+                    "pending_approval",
+                    "approved",
+                    "rejected",
+                    "executing",
+                    "executed",
+                    "failed",
+                    "outcome_unknown",
+                    "expired"
+                  ],
+                  "title": "Status",
+                  "type": "string"
+                },
+                "item_id": {
+                  "title": "Item Id",
+                  "type": "string"
+                },
+                "sku": {
+                  "title": "Sku",
+                  "type": "string"
+                },
+                "name": {
+                  "title": "Name",
+                  "type": "string"
+                },
+                "preview": {
+                  "$ref": "#/$defs/ChangePreview"
+                },
+                "expires_at": {
+                  "title": "Expires At",
+                  "type": "string"
+                },
+                "approved_by": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved By"
+                },
+                "approved_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Approved At"
+                },
+                "executed_at": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Executed At"
+                },
+                "zoho_reference": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Zoho record id of the executed change.",
+                  "title": "Zoho Reference"
+                },
+                "detail": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Detail"
+                }
+              },
+              "required": [
+                "proposal_id",
+                "kind",
+                "status",
+                "item_id",
+                "sku",
+                "name",
+                "preview",
+                "expires_at"
+              ],
+              "title": "ProposalView",
+              "type": "object"
+            }
+          },
+          "properties": {
+            "proposal": {
+              "$ref": "#/$defs/ProposalView"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "meta": {
+              "$ref": "#/$defs/Meta"
+            }
+          },
+          "required": [
+            "proposal",
+            "next_step"
+          ],
+          "title": "ProposalResult",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
         "name": "get_connection_status",
         "title": "Connection status",
         "description": "Connection, quota and session-budget status. Makes no Zoho API call.",

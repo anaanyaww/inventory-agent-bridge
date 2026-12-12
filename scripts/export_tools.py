@@ -22,7 +22,10 @@ OUT = Path(__file__).resolve().parent.parent / "docs" / "tools.json"
 
 async def tool_specs(toolset: Toolset) -> list[dict[str, Any]]:
     # Building the server touches no services; listing tools makes no calls.
-    stub = cast(Services, SimpleNamespace(governor=None, inventory=None, orders=None))
+    stub = cast(
+        Services,
+        SimpleNamespace(governor=None, inventory=None, orders=None, changes=object()),
+    )
     server = build_server(stub, toolset=toolset)
     tools = await server.list_tools()
     return [t.model_dump(mode="json", by_alias=True, exclude_none=True) for t in tools]

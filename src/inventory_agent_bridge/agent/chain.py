@@ -25,8 +25,15 @@ class ChainExhausted(Exception):
 
 
 class ModelChain:
-    def __init__(self, client: ChatClient, models: Sequence[ModelRef]) -> None:
+    def __init__(
+        self,
+        client: ChatClient,
+        models: Sequence[ModelRef],
+        *,
+        max_idle_wait_s: float | None = None,
+    ) -> None:
         self._client = client
+        self._max_idle_wait_s = max_idle_wait_s
         self.models = [m for m in models if client.has_key(m)]
         if not self.models:
             raise ChainExhausted("No usable model: set an API key or start Ollama.")
@@ -39,7 +46,8 @@ class ModelChain:
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], **kwargs: Any
     ) -> ChatReply:
         errors: list[str] = []
-        for _round in range(2):
+        limit = MAX_IDLE_WAIT_S if self._max_idle_wait_s is None else self._max_idle_wait_s
+        for _round in range(3):
             now = time.monotonic()
             for index, ref in enumerate(self.models):
                 if ref in self._disabled or self._cooldown_until.get(ref, 0) > now:
@@ -64,7 +72,7 @@ class ModelChain:
                 if ref not in self._disabled
             ]
             soonest = min(waits, default=float("inf"))
-            if soonest > MAX_IDLE_WAIT_S:
+            if soonest > limit:
                 break
             await asyncio.sleep(max(soonest, 0))
             self.waited_s += max(soonest, 0)

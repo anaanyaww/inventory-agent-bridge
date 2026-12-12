@@ -31,7 +31,11 @@ class Wired:
 
 @asynccontextmanager
 async def wired_services(
-    state_dir: Path, fake: FakeZoho | None = None, limits: Limits | None = None
+    state_dir: Path,
+    fake: FakeZoho | None = None,
+    limits: Limits | None = None,
+    *,
+    with_store: bool = False,
 ) -> AsyncIterator[Wired]:
     fake = fake or FakeZoho.from_fixtures()
     now = datetime.now(UTC)
@@ -72,7 +76,11 @@ async def wired_services(
             jitter=lambda: 0.0,
         )
         services = Services.build(
-            client=client, governor=governor, tokens=manager, data_center="in"
+            client=client,
+            governor=governor,
+            tokens=manager,
+            data_center="in",
+            store=store if with_store else None,
         )
         try:
             yield Wired(fake, services, store)

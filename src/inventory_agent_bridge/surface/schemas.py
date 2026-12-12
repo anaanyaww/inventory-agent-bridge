@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from inventory_agent_bridge.domain.changes import ProposalView
 from inventory_agent_bridge.domain.models import (
     ItemDetail,
     ItemSummary,
@@ -96,4 +97,16 @@ class StatusResult(BaseModel):
     quota: QuotaInfo
     session: SessionInfo
     cache_entries: int
+    meta: Meta = Field(default_factory=Meta)
+
+
+class ProposalResult(BaseModel):
+    proposal: ProposalView
+    next_step: str
+    meta: Meta = Field(default_factory=Meta)
+
+
+class ExecuteResult(BaseModel):
+    proposal: ProposalView
+    already_executed: bool = Field(description="True if this proposal had been executed before.")
     meta: Meta = Field(default_factory=Meta)

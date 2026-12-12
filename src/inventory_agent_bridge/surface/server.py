@@ -13,13 +13,17 @@ from pydantic import Field
 from inventory_agent_bridge import __version__
 from inventory_agent_bridge.auth.manager import TokenManager
 from inventory_agent_bridge.domain.cache import TTLCache
+from inventory_agent_bridge.domain.changes import AdjustReason, ChangeService, ProposalView
 from inventory_agent_bridge.domain.inventory import InventoryService
 from inventory_agent_bridge.domain.orders import OrderService
+from inventory_agent_bridge.store import Store
 from inventory_agent_bridge.surface.runner import SessionBudget, ToolRunner, error_result
 from inventory_agent_bridge.surface.schemas import (
+    ExecuteResult,
     ItemListResult,
     ItemResult,
     LowStockResult,
+    ProposalResult,
     QuotaInfo,
     SalesOrderListResult,
     SalesOrderResult,
@@ -27,6 +31,7 @@ from inventory_agent_bridge.surface.schemas import (
     StatusResult,
 )
 from inventory_agent_bridge.zoho.client import ZohoClient
+from inventory_agent_bridge.zoho.errors import BadArgument
 from inventory_agent_bridge.zoho.governor import RateGovernor
 
 Toolset = Literal["read", "all"]
@@ -52,6 +57,29 @@ READ_ONLY = ToolAnnotations(
 LOCAL_READ = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
+PROPOSE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
+)
+EXECUTE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True
+)
+ProposalId = Annotated[str, Field(pattern=r"^CHG-[0-9A-F]{8}$", description="e.g. CHG-1A2B3C4D")]
+
+
+def next_step(view: ProposalView) -> str:
+    if view.status == "pending_approval":
+        return (
+            "Show this preview to the user. Nothing has changed in Zoho. A human must approve it "
+            f"by running `uv run iab changes approve {view.proposal_id}` in their own terminal "
+            f"before {view.expires_at}; then call execute_approved_change. Never approve it "
+            "yourself."
+        )
+    if view.status == "approved":
+        return "Approved by a human. Call execute_approved_change to apply it."
+    if view.status == "executed":
+        return "The change is applied in Zoho."
+    return f"Status is {view.status}; nothing further can be done with this proposal."
+
 
 PageArg = Annotated[int, Field(ge=1, le=100, description="1-based page number.")]
 PerPageArg = Annotated[int, Field(ge=1, le=50, description="Rows per page (max 50).")]
@@ -68,10 +96,17 @@ class Services:
     inventory: InventoryService
     orders: OrderService
     data_center: str
+    changes: ChangeService | None = None
 
     @classmethod
     def build(
-        cls, *, client: ZohoClient, governor: RateGovernor, tokens: TokenManager, data_center: str
+        cls,
+        *,
+        client: ZohoClient,
+        governor: RateGovernor,
+        tokens: TokenManager,
+        data_center: str,
+        store: Store | None = None,
     ) -> Services:
         cache = TTLCache(default_ttl_s=60, max_entries=256)
         inventory = InventoryService(client, cache)
@@ -83,6 +118,7 @@ class Services:
             inventory=inventory,
             orders=OrderService(client, cache, inventory),
             data_center=data_center,
+            changes=ChangeService(client, inventory, store) if store is not None else None,
         )
 
 
@@ -294,6 +330,8 @@ def build_server(
 
         return await runner.run("get_sales_order", body)
 
+    if toolset == "all":
+        _add_write_tools(server, services, runner)
     server.add_tool(get_connection_status, title="Connection status", annotations=LOCAL_READ)
     server.add_tool(list_items, title="List items", annotations=READ_ONLY)
     server.add_tool(search_items, title="Search items", annotations=READ_ONLY)
@@ -303,3 +341,83 @@ def build_server(
     server.add_tool(search_sales_orders, title="Search sales orders", annotations=READ_ONLY)
     server.add_tool(get_sales_order, title="Get sales order", annotations=READ_ONLY)
     return server
+
+
+def _add_write_tools(server: MCPServer, services: Services, runner: ToolRunner) -> None:
+    changes = services.changes
+    if changes is None:
+        raise ValueError("toolset 'all' needs Services built with a store")
+    inv = services.inventory
+
+    async def resolve(item_id: str | None, sku: str | None) -> str:
+        if item_id is not None and sku is None:
+            return item_id
+        if sku is not None and item_id is None:
+            found, _ = await inv.item_id_for_sku(sku)
+            return found
+        raise BadArgument("Pass exactly one of item_id or sku.")
+
+    async def propose_stock_adjustment(
+        quantity_delta: Annotated[
+            int, Field(ge=-50, le=50, description="Units to add (+) or remove (-); not 0.")
+        ],
+        reason: AdjustReason,
+        item_id: ZohoId | None = None,
+        sku: Sku | None = None,
+        note: Annotated[str | None, Field(max_length=200)] = None,
+    ) -> Annotated[CallToolResult, ProposalResult]:
+        """Propose a stock adjustment for one item. Nothing changes in Zoho until a human
+        approves it in their own terminal; then call execute_approved_change."""
+
+        async def body() -> tuple[ProposalResult, bool]:
+            target = await resolve(item_id, sku)
+            view = await changes.propose_adjustment(
+                item_id=target, delta=quantity_delta, reason=reason, note=note
+            )
+            return ProposalResult(proposal=view, next_step=next_step(view)), False
+
+        return await runner.run("propose_stock_adjustment", body)
+
+    async def propose_reorder_level_change(
+        new_reorder_level: Annotated[int, Field(ge=0, le=100000)],
+        item_id: ZohoId | None = None,
+        sku: Sku | None = None,
+    ) -> Annotated[CallToolResult, ProposalResult]:
+        """Propose a new reorder level for one item. Needs human approval before it applies."""
+
+        async def body() -> tuple[ProposalResult, bool]:
+            target = await resolve(item_id, sku)
+            view = await changes.propose_reorder_level(item_id=target, new_level=new_reorder_level)
+            return ProposalResult(proposal=view, next_step=next_step(view)), False
+
+        return await runner.run("propose_reorder_level_change", body)
+
+    async def execute_approved_change(
+        proposal_id: ProposalId,
+    ) -> Annotated[CallToolResult, ExecuteResult]:
+        """Apply a proposal that a human has approved. Refuses unapproved, expired or stale
+        proposals. Safe to call twice: a second call reports the first result."""
+
+        async def body() -> tuple[ExecuteResult, bool]:
+            view, already = await changes.execute(proposal_id)
+            return ExecuteResult(proposal=view, already_executed=already), False
+
+        return await runner.run("execute_approved_change", body)
+
+    async def get_change_status(
+        proposal_id: ProposalId,
+    ) -> Annotated[CallToolResult, ProposalResult]:
+        """Status of a proposed change (pending, approved, executed, expired...)."""
+
+        async def body() -> tuple[ProposalResult, bool]:
+            view = changes.get(proposal_id)
+            return ProposalResult(proposal=view, next_step=next_step(view)), True
+
+        return await runner.run("get_change_status", body)
+
+    server.add_tool(propose_stock_adjustment, title="Propose stock adjustment", annotations=PROPOSE)
+    server.add_tool(
+        propose_reorder_level_change, title="Propose reorder level", annotations=PROPOSE
+    )
+    server.add_tool(execute_approved_change, title="Execute approved change", annotations=EXECUTE)
+    server.add_tool(get_change_status, title="Change status", annotations=LOCAL_READ)
