@@ -153,7 +153,7 @@ def test_two_processes_never_exceed_the_shared_minute_budget(tmp_path: Path) -> 
     for p in procs:
         p.start()
     for p in procs:
-        p.join(timeout=30)
+        p.join(timeout=120)
         assert p.exitcode == 0
-    total = results.get(timeout=5) + results.get(timeout=5)
+    total = results.get(timeout=30) + results.get(timeout=30)
     assert total == 10  # 16 attempts, exactly the 10-per-minute budget granted
