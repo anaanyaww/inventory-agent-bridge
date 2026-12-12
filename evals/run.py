@@ -40,7 +40,7 @@ from inventory_agent_bridge.cli import server_env
 from inventory_agent_bridge.config import load_settings
 from inventory_agent_bridge.observability import configure_logging
 from inventory_agent_bridge.runtime import new_http_client
-from inventory_agent_bridge.surface.server import build_server
+from inventory_agent_bridge.surface.server import Toolset, build_server
 
 ROOT = Path(__file__).resolve().parent.parent
 CASES = Path(__file__).with_name("cases.yaml")
@@ -54,7 +54,7 @@ async def mcp_session(backend: str, case: dict[str, Any]) -> AsyncIterator[Clien
     if backend == "live":
         params = StdioServerParameters(
             command="uv",
-            args=["run", "--quiet", "iab", "serve", "--toolset", "read"],
+            args=["run", "--quiet", "iab", "serve", "--toolset", case.get("toolset", "read")],
             cwd=ROOT,
             env=server_env(),
         )
@@ -66,11 +66,12 @@ async def mcp_session(backend: str, case: dict[str, Any]) -> AsyncIterator[Clien
     from tests.support import wired_services
 
     with tempfile.TemporaryDirectory() as tmp:
-        async with wired_services(Path(tmp)) as wired:
+        async with wired_services(Path(tmp), with_store=True) as wired:
             if inject := case.get("inject"):
                 failure = Failure(inject["status"], {"code": inject.get("code"), "message": "x"})
                 wired.fake.fail_next(failure, times=inject.get("times", 1))
-            async with Client(build_server(wired.services)) as client:
+            toolset: Toolset = "all" if case.get("toolset") == "all" else "read"
+            async with Client(build_server(wired.services, toolset=toolset)) as client:
                 yield client
 
 
