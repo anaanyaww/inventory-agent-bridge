@@ -1,15 +1,121 @@
 """`iab` command-line entry point.
 
-Subcommands are added phase by phase (auth, quota, serve, changes, agent).
+Human-facing output goes to stdout for CLI commands; `iab serve` (later) never writes to stdout
+except MCP protocol frames.
 """
 
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
+import webbrowser
 from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import cast
 
 from inventory_agent_bridge import __version__
+from inventory_agent_bridge.auth.errors import AuthError
+from inventory_agent_bridge.auth.login import interactive_login
+from inventory_agent_bridge.auth.oauth import SCOPES
+from inventory_agent_bridge.auth.tokens import Profile
+from inventory_agent_bridge.config import ConfigError, load_settings
+from inventory_agent_bridge.observability import configure_logging
+from inventory_agent_bridge.runtime import Runtime, open_runtime
+from inventory_agent_bridge.zoho.organizations import (
+    Organization,
+    ZohoApiError,
+    list_organizations,
+)
+
+
+def _say(message: str = "") -> None:
+    print(message)
+
+
+def _notify(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
+def _select_org(rt: Runtime, orgs: list[Organization]) -> Organization | None:
+    configured = rt.settings.zoho_organization_id
+    if configured:
+        return next((o for o in orgs if o.organization_id == configured), None)
+    chosen = orgs[0] if len(orgs) == 1 else next((o for o in orgs if o.is_default), None)
+    if chosen is None:
+        return None
+    rt.store.set(rt.org_state_key, chosen.organization_id)
+    return chosen
+
+
+def _print_orgs(rt: Runtime, orgs: list[Organization]) -> None:
+    selected = _select_org(rt, orgs)
+    for org in orgs:
+        marker = "*" if selected and org.organization_id == selected.organization_id else " "
+        _say(
+            f"  {marker} {org.name}  (organization_id={org.organization_id}, "
+            f"{org.currency_code or '?'}, {org.time_zone or '?'})"
+        )
+    if selected is None:
+        _say("  No organization selected: set ZOHO_ORGANIZATION_ID in .env to one of the above.")
+
+
+async def _auth_login(profile: Profile, open_browser: bool) -> int:
+    settings = load_settings()
+    async with open_runtime(settings, profile=profile) as rt:
+        await interactive_login(
+            oauth=rt.oauth,
+            store=rt.token_store,
+            key=rt.token_key,
+            profile=profile,
+            client_id=settings.zoho_client_id,
+            use_pkce=settings.zoho_use_pkce,
+            open_browser=webbrowser.open if open_browser else (lambda _url: None),
+            notify=_notify,
+        )
+        _say(f"Logged in (profile={profile}, dc={rt.dc.code}). Token stored in the OS keychain.")
+        orgs = await list_organizations(rt.http, rt.tokens)
+        _say("Organizations:")
+        _print_orgs(rt, orgs)
+    return 0
+
+
+async def _auth_status(profile: Profile) -> int:
+    settings = load_settings()
+    async with open_runtime(settings, profile=profile) as rt:
+        stored = rt.tokens.peek()
+        if stored is None:
+            _say(f"Not logged in (profile={profile}). Run: uv run iab auth login")
+            return 1
+        tokens = await rt.tokens.current()
+        minutes = int((tokens.expires_at - datetime.now(UTC)).total_seconds() // 60)
+        _say(f"Profile:        {profile}")
+        _say(f"Data center:    {rt.dc.code}  (api_domain={tokens.api_domain})")
+        _say(f"Logged in at:   {stored.obtained_at:%Y-%m-%d %H:%M} UTC (last token mint)")
+        _say(f"Access token:   valid for ~{minutes} min (auto-refreshes)")
+        _say(f"Refreshes now:  {rt.tokens.refresh_count}")
+        _say(f"Scopes:         {', '.join(tokens.scopes)}")
+        orgs = await list_organizations(rt.http, rt.tokens)
+        _say("Organizations:")
+        _print_orgs(rt, orgs)
+    return 0
+
+
+async def _auth_logout(profile: Profile) -> int:
+    settings = load_settings()
+    async with open_runtime(settings, profile=profile) as rt:
+        stored = rt.tokens.peek()
+        if stored is None:
+            _say("Nothing to do: not logged in.")
+            return 0
+        try:
+            await rt.oauth.revoke(stored.refresh_token)
+            _say("Refresh token revoked at Zoho.")
+        except AuthError as exc:
+            _say(f"Warning: revoke failed ({exc}); removing the local copy anyway.")
+        rt.token_store.delete(rt.token_key)
+        _say("Local tokens deleted from the keychain.")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,7 +124,22 @@ def build_parser() -> argparse.ArgumentParser:
         description="inventory-agent-bridge: MCP connector for Zoho Inventory.",
     )
     parser.add_argument("--version", action="version", version=f"iab {__version__}")
-    parser.add_subparsers(dest="command", metavar="<command>")
+    commands = parser.add_subparsers(dest="command", metavar="<command>")
+
+    auth = commands.add_parser("auth", help="log in to Zoho and manage tokens")
+    auth_cmds = auth.add_subparsers(dest="auth_command", metavar="<action>", required=True)
+    for name, help_text in (
+        ("login", "browser login (OAuth authorization code + PKCE)"),
+        ("status", "show token and organization status (1 API call)"),
+        ("logout", "revoke the refresh token and delete local tokens"),
+        ("scopes", "print the OAuth scopes a profile requests"),
+    ):
+        sub = auth_cmds.add_parser(name, help=help_text)
+        sub.add_argument("--profile", choices=["runtime", "seed"], default="runtime")
+        if name == "login":
+            sub.add_argument(
+                "--no-browser", action="store_true", help="print the URL instead of opening it"
+            )
     return parser
 
 
@@ -28,7 +149,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command is None:
         parser.print_help(sys.stderr)
         return 2
-    return 0  # pragma: no cover - replaced as subcommands land
+
+    configure_logging()
+    profile = cast(Profile, getattr(args, "profile", "runtime"))
+    try:
+        if args.command == "auth":
+            if args.auth_command == "scopes":
+                _say(",".join(SCOPES[profile]))
+                return 0
+            if args.auth_command == "login":
+                return asyncio.run(_auth_login(profile, open_browser=not args.no_browser))
+            if args.auth_command == "status":
+                return asyncio.run(_auth_status(profile))
+            if args.auth_command == "logout":
+                return asyncio.run(_auth_logout(profile))
+    except (ConfigError, AuthError, ZohoApiError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 2  # pragma: no cover - argparse rejects unknown commands first
 
 
 if __name__ == "__main__":  # pragma: no cover
