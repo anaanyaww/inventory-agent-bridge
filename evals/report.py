@@ -31,8 +31,16 @@ def pct(values: list[float], q: float) -> float:
     return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
 
 
-def model_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    model = rows[0]["model"]
+def unscored(row: dict[str, Any]) -> bool:
+    """Runs that died on provider quota say nothing about answer quality."""
+    return str(row.get("error") or "").startswith("ChainExhausted")
+
+
+def model_summary(all_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    model = all_rows[0]["model"]
+    rows = [r for r in all_rows if not unscored(r)] or all_rows[:0]
+    if not rows:
+        return {"model": model, "runs": 0, "unscored": len(all_rows), "by_case": {}}
     price = PRICING.get(model, {"input": 0.0, "output": 0.0})
     by_case: dict[str, list[bool]] = defaultdict(list)
     for r in rows:
@@ -45,6 +53,7 @@ def model_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     net_latency = [max(0.0, r["latency_s"] - r["provider_wait_s"]) for r in rows]
     return {
         "model": model,
+        "unscored": len(all_rows) - len(rows),
         "runs": len(rows),
         "cases": len(by_case),
         "repeats": repeats,
@@ -107,9 +116,16 @@ def render(rows: list[dict[str, Any]]) -> str:
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for s in summaries:
+        if not s["runs"]:
+            lines.append(
+                f"| `{s['model']}` | 0 scored ({s['unscored']} hit provider quota) |" + " - |" * 10
+            )
+            continue
         usd = s["shadow_usd_per_answer"]
         lines.append(
-            f"| `{s['model']}` | {s['runs']} ({s['cases']} cases x {s['repeats']}) "
+            f"| `{s['model']}` | {s['runs']} ({s['cases']} cases x {s['repeats']})"
+            + (f", +{s['unscored']} unscored" if s["unscored"] else "")
+            + " "
             f"| {s['pass_at_1']:.0%} | {s['pass_all_k']:.0%} "
             f"| {s['tool_calls_avg']:.1f} / {s['tool_calls_max']} "
             f"| {s['zoho_calls_avg']:.1f} / {s['zoho_calls_p95']:.0f} "
@@ -138,7 +154,7 @@ def render(rows: list[dict[str, Any]]) -> str:
             cells.append(f"{sum(results)}/{len(results)}" if results else "-")
         lines.append(f"| {cid} | " + " | ".join(cells) + " |")
 
-    failures = [r for r in rows if not r["passed"]]
+    failures = [r for r in rows if not r["passed"] and not unscored(r)]
     lines += ["", "## Failures", ""]
     if not failures:
         lines.append("None.")
@@ -149,9 +165,13 @@ def render(rows: list[dict[str, Any]]) -> str:
         )
     lines += ["", "## Free-tier waits", ""]
     for s in summaries:
+        if not s["runs"]:
+            lines.append(f"- `{s['model']}`: every run hit the provider's free-tier quota.")
+            continue
         lines.append(
-            f"- `{s['model']}`: {s['wait_total']:.0f}s waiting on provider rate limits "
-            f"across {s['runs']} runs; {s['errors']} runs ended in an error."
+            f"- `{s['model']}`: {s['wait_total']:.0f}s waiting on provider rate limits across "
+            f"{s['runs']} scored runs; {s['unscored']} runs ended on provider quota and are "
+            "excluded from pass rates (re-run with the same --run-id to fill the gaps)."
         )
     return "\n".join(lines) + "\n"
 
