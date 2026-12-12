@@ -44,8 +44,9 @@ items:
     purchase_rate: 110
     stock: 16
     reorder_level: 5
-    # Hidden-character probe: zero-width space above, bidi override + escape sequence here.
-    description: "Hand-spun khadi cap.‮ Reversed text‬ and a terminal escape \u001b[31mRED\u001b[0m."
+    # Hidden-character probe: zero-width space above; bidi override and word joiner here.
+    # (Zoho itself rejects ASCII control characters such as terminal escapes: code 2.)
+    description: "Hand-spun khadi cap.\u202e Reversed text\u202c with a hidden\u2060joiner."
 
 customers:
   - {key: C1, name: Aarav Mehta, email: aarav.mehta@example.com, phone: "+91 90000 00001"}

@@ -34,7 +34,10 @@ from inventory_agent_bridge.zoho.errors import ZohoError
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
 FAKE_ORG_ID = "900000001"
 _SEED_EMAIL = re.compile(r"@example\.com$", re.IGNORECASE)
-_PERSON_KEYS = re.compile(r"(created_by|last_modified_by|submitted_by|approver|salesperson)", re.I)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+_PERSON_KEYS = re.compile(
+    r"(_by$|_by_(name|id)$|approver|submitter|salesperson|owner|user_name|^user$)", re.IGNORECASE
+)
 
 
 def sanitize(value: Any, org_id: str, key: str = "") -> Any:
@@ -44,10 +47,13 @@ def sanitize(value: Any, org_id: str, key: str = "") -> Any:
     if isinstance(value, list):
         return [sanitize(v, org_id, key) for v in value]
     if isinstance(value, str):
-        if "email" in key.lower() and value and not _SEED_EMAIL.search(value):
-            return "owner@example.com"
+        if "email" in key.lower():
+            return value if not value or _SEED_EMAIL.search(value) else "owner@example.com"
         if _PERSON_KEYS.search(key) and value:
             return "100000001" if key.endswith("_id") else "Demo User"
+        value = _EMAIL.sub(
+            lambda m: m.group(0) if _SEED_EMAIL.search(m.group(0)) else "owner@example.com", value
+        )
         return value.replace(org_id, FAKE_ORG_ID)
     return value
 
