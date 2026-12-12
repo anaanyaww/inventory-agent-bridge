@@ -131,6 +131,57 @@ async def _serve(toolset: str) -> int:
     return 0
 
 
+def server_env() -> dict[str, str]:
+    """Environment for the MCP server subprocess: no LLM API keys, only what it needs."""
+    import os
+
+    keep = ("PATH", "HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "SSL_CERT_FILE")
+    return {
+        k: v for k, v in os.environ.items() if k in keep or k.startswith(("ZOHO_", "IAB_", "UV_"))
+    }
+
+
+async def _agent_ask(question: str, chain_spec: str | None, toolset: str) -> int:
+    from datetime import datetime
+    from pathlib import Path
+    from zoneinfo import ZoneInfo
+
+    from mcp import Client, StdioServerParameters
+
+    from inventory_agent_bridge.agent.chain import ModelChain
+    from inventory_agent_bridge.agent.loop import run_agent
+    from inventory_agent_bridge.agent.providers import ChatClient, ModelRef
+    from inventory_agent_bridge.runtime import new_http_client
+
+    settings = load_settings()
+    refs = [ModelRef.parse(x) for x in (chain_spec or settings.iab_model_chain).split(",") if x]
+    params = StdioServerParameters(
+        command="uv",
+        args=["run", "--quiet", "iab", "serve", "--toolset", toolset],
+        cwd=Path.cwd(),
+        env=server_env(),
+    )
+    async with new_http_client() as http, Client(params) as mcp:
+        chain = ModelChain(ChatClient(settings, http), refs)
+        result = await run_agent(
+            question,
+            mcp=mcp,
+            chain=chain,
+            today=datetime.now(ZoneInfo("Asia/Kolkata")).date(),
+        )
+    _say(result.answer or "(no answer)")
+    tools = ", ".join(t.name for t in result.tool_calls) or "none"
+    _notify(
+        f"\n[model {', '.join(result.models_used) or '-'} | tools: {tools} | "
+        f"zoho calls {result.zoho_calls} | llm calls {result.llm_calls} | "
+        f"tokens {result.prompt_tokens}+{result.completion_tokens} | {result.latency_s:.1f}s]"
+    )
+    if result.error:
+        _notify(f"error: {result.error}")
+        return 1
+    return 0
+
+
 async def _auth_logout(profile: Profile) -> int:
     settings = load_settings()
     async with open_runtime(settings, profile=profile) as rt:
@@ -164,6 +215,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="read",
         help="'read' (default) exposes read-only tools; 'all' adds the guarded write tools",
     )
+    agent = commands.add_parser("agent", help="demo agent (free LLMs) using the MCP server")
+    agent_cmds = agent.add_subparsers(dest="agent_command", metavar="<action>", required=True)
+    ask = agent_cmds.add_parser("ask", help="ask one question against live Zoho")
+    ask.add_argument("question")
+    ask.add_argument("--chain", help="comma-separated provider:model list (overrides .env)")
+    ask.add_argument("--toolset", choices=["read", "all"], default="read")
     auth = commands.add_parser("auth", help="log in to Zoho and manage tokens")
     auth_cmds = auth.add_subparsers(dest="auth_command", metavar="<action>", required=True)
     for name, help_text in (
@@ -191,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
     profile = cast(Profile, getattr(args, "profile", "runtime"))
     try:
+        if args.command == "agent":
+            return asyncio.run(_agent_ask(args.question, args.chain, args.toolset))
         if args.command == "serve":
             return asyncio.run(_serve(args.toolset))
         if args.command == "quota":

@@ -46,6 +46,14 @@ class Settings(BaseSettings):
     iab_max_wait_s: float = Field(default=3.0, ge=0, le=30)
     iab_call_deadline_s: float = Field(default=20.0, ge=1, le=120)
 
+    # Demo / eval agent (never used by the MCP server itself).
+    groq_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    iab_model_chain: str = (
+        "groq:openai/gpt-oss-120b,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,"
+        "gemini:gemini-3.8-flash,gemini:gemini-3.1-flash-lite,ollama:qwen3:4b"
+    )
+
     def require_oauth_client(self) -> None:
         missing = [
             name
