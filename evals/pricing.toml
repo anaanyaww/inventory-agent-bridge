@@ -1,0 +1,30 @@
+# Paid list prices in USD per 1M tokens, used only for the "shadow cost" metric: what a run
+# would cost on a paid tier. The project itself runs on free tiers (actual spend: Rs 0).
+# Accessed 2026-12-12 from:
+#   Groq:   https://console.groq.com/docs/models (Production Models table)
+#   Gemini: https://ai.google.dev/gemini-api/docs/pricing (Standard tier, text input)
+# Gemini 3.8 Flash doubles on 2027-01-01 ($1.50 in / $7.50 out). Local Ollama models cost $0.
+
+[models."groq:openai/gpt-oss-120b"]
+input = 0.33
+output = 0.71
+
+[models."groq:openai/gpt-oss-20b"]
+input = 0.17
+output = 0.36
+
+[models."groq:qwen/qwen3.8-27b"]
+input = 0.80
+output = 4.00
+
+[models."gemini:gemini-3.8-flash"]
+input = 0.75
+output = 3.75
+
+[models."gemini:gemini-3.1-flash-lite"]
+input = 0.25
+output = 1.50
+
+[models."ollama:qwen3:4b"]
+input = 0.0
+output = 0.0

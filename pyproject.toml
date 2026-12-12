@@ -63,7 +63,7 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S311"]
 "scripts/**" = ["T20"]
-"evals/**" = ["T20"]
+"evals/**" = ["T20", "S603", "S607"]
 "src/inventory_agent_bridge/cli.py" = ["T20"]
 
 [tool.ruff.lint.flake8-tidy-imports]
@@ -73,7 +73,7 @@ ban-relative-imports = "all"
 [tool.mypy]
 strict = true
 python_version = "3.11"
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "evals"]
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
