@@ -88,7 +88,8 @@ def render(rows: list[dict[str, Any]]) -> str:
     lines = [
         "# Evaluation",
         "",
-        f"Generated {datetime.now(IST):%Y-%m-%d %H:%M} IST from commit `{git_sha()}`; "
+        f"Generated {datetime.now(IST):%Y-%m-%d %H:%M} IST at commit `{git_sha()}`; runs used "
+        f"commits {', '.join(sorted({r.get('commit', '?') for r in rows}))}; "
         f"backend: {', '.join(backends)}; "
         f"run ids: {', '.join(sorted({r['run_id'] for r in rows}))}.",
         "",

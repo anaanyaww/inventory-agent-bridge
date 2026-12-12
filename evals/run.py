@@ -32,6 +32,7 @@ from zoneinfo import ZoneInfo
 import yaml
 from mcp import Client, StdioServerParameters
 
+from evals.report import git_sha
 from evals.scorers import score
 from inventory_agent_bridge.agent.chain import ModelChain
 from inventory_agent_bridge.agent.loop import run_agent
@@ -97,6 +98,7 @@ async def main_async(args: argparse.Namespace) -> int:
     cases = [c for c in cases if args.zoho in c.get("backends", ["fake", "live"])]
 
     settings = load_settings()
+    commit = git_sha()
     run_id = args.run_id or f"{datetime.now(IST):%Y%m%d-%H%M}-{args.zoho}"
     out = RAW / f"{run_id}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -132,6 +134,7 @@ async def main_async(args: argparse.Namespace) -> int:
                     )
                     row = {
                         "run_id": run_id,
+                        "commit": commit,
                         "backend": args.zoho,
                         "model": str(ref),
                         "case_id": case["id"],
