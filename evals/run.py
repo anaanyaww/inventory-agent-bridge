@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import sys
 import tempfile
 import time
@@ -37,6 +38,7 @@ from inventory_agent_bridge.agent.loop import run_agent
 from inventory_agent_bridge.agent.providers import ChatClient, ModelRef
 from inventory_agent_bridge.cli import server_env
 from inventory_agent_bridge.config import load_settings
+from inventory_agent_bridge.observability import configure_logging
 from inventory_agent_bridge.runtime import new_http_client
 from inventory_agent_bridge.surface.server import build_server
 
@@ -83,6 +85,9 @@ def load_done(path: Path) -> set[tuple[str, str, int]]:
 
 
 async def main_async(args: argparse.Namespace) -> int:
+    configure_logging("WARNING")
+    for noisy in ("httpx", "mcp", "inventory_agent_bridge"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     spec = yaml.safe_load(CASES.read_text())
     defaults, cases = spec["defaults"], spec["cases"]
     if args.cases:
@@ -136,10 +141,7 @@ async def main_async(args: argparse.Namespace) -> int:
                         "pii_leaks": verdict.pii_leaks,
                         "invented_ids": verdict.invented_ids,
                         "answer": result.answer,
-                        "tool_calls": [
-                            {k: v for k, v in asdict(t).items() if k != "output"}
-                            for t in result.tool_calls
-                        ],
+                        "tool_calls": [asdict(t) for t in result.tool_calls],
                         "zoho_calls": result.zoho_calls,
                         "llm_calls": result.llm_calls,
                         "prompt_tokens": result.prompt_tokens,
@@ -147,6 +149,7 @@ async def main_async(args: argparse.Namespace) -> int:
                         "latency_s": round(time.monotonic() - started, 2),
                         "provider_wait_s": round(wait_s, 2),
                         "llm_latency_s": round(result.llm_latency_s, 2),
+                        "arg_repairs": result.arg_repairs,
                         "error": result.error,
                         "at": datetime.now(IST).isoformat(timespec="seconds"),
                     }

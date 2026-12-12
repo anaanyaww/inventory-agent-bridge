@@ -281,17 +281,24 @@ def build_server(
         customer_name: Annotated[
             str | None, Field(min_length=2, max_length=80, description="Customer name text.")
         ] = None,
-        item_sku: Annotated[Sku | None, Field(description="Orders containing this SKU.")] = None,
+        item: Annotated[
+            str | None,
+            Field(
+                min_length=2,
+                max_length=100,
+                description="Orders containing this item: a SKU or an item name.",
+            ),
+        ] = None,
         status: Literal["all", "draft", "confirmed"] = "all",
         page: PageArg = 1,
         per_page: PerPageArg = 25,
     ) -> Annotated[CallToolResult, SalesOrderListResult]:
-        """Find sales orders by number, reference, customer name or contained SKU (at least one).
-        Filters run in Zoho, so this costs one call."""
-        if not any((salesorder_number, reference, customer_name, item_sku)):
+        """Find sales orders by number, reference, customer name or contained item (SKU or
+        name); give at least one. Filters run in Zoho."""
+        if not any((salesorder_number, reference, customer_name, item)):
             return error_result(
                 "invalid_argument",
-                "Give at least one of salesorder_number, reference, customer_name, item_sku.",
+                "Give at least one of salesorder_number, reference, customer_name, item.",
                 "Use list_sales_orders to browse without a filter.",
             )
 
@@ -301,7 +308,7 @@ def build_server(
                 salesorder_number=salesorder_number,
                 reference=reference,
                 customer_name=customer_name,
-                item_sku=item_sku,
+                item=item,
                 page=page,
                 per_page=per_page,
             )

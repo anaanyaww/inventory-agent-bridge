@@ -167,7 +167,7 @@ async def test_list_and_search_sales_orders(wired: Wired) -> None:
             "SEED-005",
             "SEED-013",
         }
-        by_sku = await call(client, "search_sales_orders", item_sku="DT-KUR-001")
+        by_sku = await call(client, "search_sales_orders", item="DT-KUR-001")
         assert {s["reference_number"] for s in by_sku["salesorders"]} == {"SEED-001", "SEED-013"}
 
 
@@ -298,3 +298,14 @@ async def test_unexpected_crash_is_contained(wired: Wired, monkeypatch: pytest.M
         result = await call(client, "list_items")
     assert result["error"]["code"] == "internal_error"
     assert "secret internal detail" not in json.dumps(result)
+
+
+async def test_order_search_accepts_item_names(wired: Wired) -> None:
+    async with Client(build_server(wired.services)) as client:
+        by_name = await call(client, "search_sales_orders", item="Jute Tote Bag")
+        assert {s["salesorder_number"] for s in by_name["salesorders"]} == {"SO-00007", "SO-00017"}
+        ambiguous = await call(client, "search_sales_orders", item="Kurta")
+        assert ambiguous["error"]["code"] == "invalid_argument"
+        assert "DT-KUR-001" in ambiguous["error"]["message"]
+        missing = await call(client, "search_sales_orders", item="Velvet Gown")
+        assert missing["error"]["code"] == "not_found"

@@ -44,7 +44,7 @@ class OrderService:
         customer_name: str | None = None,
         salesorder_number: str | None = None,
         reference: str | None = None,
-        item_sku: str | None = None,
+        item: str | None = None,
         page: int = 1,
         per_page: int = 25,
     ) -> tuple[list[SalesOrderSummary], Page, bool]:
@@ -69,8 +69,8 @@ class OrderService:
             params["salesorder_number"] = salesorder_number
         if reference:
             params["reference_number"] = reference
-        if item_sku:
-            params["item_id"], hits = await self._inventory.item_id_for_sku(item_sku)
+        if item:
+            params["item_id"], _, hits = await self._inventory.resolve_item(item)
         payload, hit = await self._get("/salesorders", params)
         orders = [SalesOrderSummary.from_zoho(r) for r in payload.get("salesorders", [])]
         return orders, page_from(payload, page, per_page), hits and hit

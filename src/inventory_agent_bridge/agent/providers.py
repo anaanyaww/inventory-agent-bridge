@@ -18,7 +18,7 @@ from pydantic import SecretStr
 
 from inventory_agent_bridge.config import Settings
 
-ErrorKind = Literal["transient", "context", "auth", "bad_request"]
+ErrorKind = Literal["transient", "context", "auth", "bad_request", "tool_args"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +172,13 @@ def _classify(ref: ModelRef, response: httpx.Response) -> ProviderError:
     lowered = text.lower()
     retry = response.headers.get("retry-after")
     retry_s = float(retry) if retry and retry.replace(".", "", 1).isdigit() else 0.0
+    if "tool_use_failed" in lowered or "tool call validation failed" in lowered:
+        # The model produced arguments that violate the tool schema; the loop lets it retry.
+        try:
+            detail = str(response.json()["error"]["message"])[:300]
+        except (ValueError, KeyError, TypeError):
+            detail = text
+        return ProviderError("tool_args", detail)
     if status in (401, 403):
         return ProviderError("auth", f"{ref}: HTTP {status} (check the API key)")
     if status == 413 or ("context" in lowered and ("length" in lowered or "window" in lowered)):

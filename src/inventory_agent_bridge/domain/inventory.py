@@ -81,6 +81,23 @@ class InventoryService:
             raise NotFound(404, None, f"No item with SKU {sku!r}")
         return items[0].item_id, hit
 
+    async def resolve_item(self, item: str) -> tuple[str, str, bool]:
+        """Resolve an exact SKU, else a unique name match, to (item_id, sku, cache_hit).
+
+        Agents often have a product name rather than a SKU; guessing between several matches
+        would silently answer about the wrong item, so ambiguity is an error listing candidates.
+        """
+        exact, _, hit = await self.search_items(item, exact_sku=True, per_page=1)
+        if exact:
+            return exact[0].item_id, exact[0].sku, hit
+        matches, _, hit2 = await self.search_items(item, per_page=10)
+        if len(matches) == 1:
+            return matches[0].item_id, matches[0].sku, hit and hit2
+        if not matches:
+            raise NotFound(404, None, f"No item matches {item!r}")
+        names = ", ".join(f"{m.sku} ({m.name})" for m in matches[:5])
+        raise BadArgument(f"{item!r} matches several items: {names}. Pass one SKU.")
+
     async def get_item(
         self, *, item_id: str | None = None, sku: str | None = None
     ) -> tuple[ItemDetail, bool]:

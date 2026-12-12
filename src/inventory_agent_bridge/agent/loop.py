@@ -53,6 +53,7 @@ class AgentResult:
     models_used: list[str] = field(default_factory=list)
     latency_s: float = 0.0
     llm_latency_s: float = 0.0
+    arg_repairs: int = 0
     error: str | None = None
 
     @property
@@ -143,12 +144,24 @@ async def run_agent(
         {"role": "system", "content": SYSTEM_PROMPT.format(today=today.isoformat())},
         {"role": "user", "content": question},
     ]
+    arg_retries = 0
     try:
         for _step in range(max_steps):
             try:
                 reply = await chain.complete(messages, tools)
             except ProviderError as exc:
                 if exc.kind == "context" and _trim(messages):
+                    continue
+                if exc.kind == "tool_args" and arg_retries < 2:
+                    arg_retries += 1
+                    result.arg_repairs += 1
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": f"Your last tool call was rejected: {exc}. "
+                            "Fix the arguments to match the tool schema and try again.",
+                        }
+                    )
                     continue
                 raise
             result.llm_calls += 1

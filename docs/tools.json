@@ -1214,7 +1214,7 @@
       {
         "name": "search_sales_orders",
         "title": "Search sales orders",
-        "description": "Find sales orders by number, reference, customer name or contained SKU (at least one).\n        Filters run in Zoho, so this costs one call.",
+        "description": "Find sales orders by number, reference, customer name or contained item (SKU or\n        name); give at least one. Filters run in Zoho.",
         "inputSchema": {
           "properties": {
             "salesorder_number": {
@@ -1260,12 +1260,11 @@
               "description": "Customer name text.",
               "title": "Customer Name"
             },
-            "item_sku": {
+            "item": {
               "anyOf": [
                 {
-                  "maxLength": 60,
-                  "minLength": 1,
-                  "pattern": "^[A-Za-z0-9._/-]+$",
+                  "maxLength": 100,
+                  "minLength": 2,
                   "type": "string"
                 },
                 {
@@ -1273,8 +1272,8 @@
                 }
               ],
               "default": null,
-              "description": "Orders containing this SKU.",
-              "title": "Item Sku"
+              "description": "Orders containing this item: a SKU or an item name.",
+              "title": "Item"
             },
             "status": {
               "default": "all",
@@ -4031,7 +4030,7 @@
       {
         "name": "search_sales_orders",
         "title": "Search sales orders",
-        "description": "Find sales orders by number, reference, customer name or contained SKU (at least one).\n        Filters run in Zoho, so this costs one call.",
+        "description": "Find sales orders by number, reference, customer name or contained item (SKU or\n        name); give at least one. Filters run in Zoho.",
         "inputSchema": {
           "properties": {
             "salesorder_number": {
@@ -4077,12 +4076,11 @@
               "description": "Customer name text.",
               "title": "Customer Name"
             },
-            "item_sku": {
+            "item": {
               "anyOf": [
                 {
-                  "maxLength": 60,
-                  "minLength": 1,
-                  "pattern": "^[A-Za-z0-9._/-]+$",
+                  "maxLength": 100,
+                  "minLength": 2,
                   "type": "string"
                 },
                 {
@@ -4090,8 +4088,8 @@
                 }
               ],
               "default": null,
-              "description": "Orders containing this SKU.",
-              "title": "Item Sku"
+              "description": "Orders containing this item: a SKU or an item name.",
+              "title": "Item"
             },
             "status": {
               "default": "all",

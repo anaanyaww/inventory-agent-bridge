@@ -100,6 +100,11 @@ def test_model_ref_parsing() -> None:
         (413, {"error": "too big"}, "context"),
         (400, {"error": "context length exceeded"}, "context"),
         (400, {"error": "weird"}, "bad_request"),
+        (
+            400,
+            {"error": {"message": "tool call validation failed: bad", "code": "tool_use_failed"}},
+            "tool_args",
+        ),
     ],
 )
 async def test_error_classification(status: int, body: dict[str, Any], kind: str) -> None:
@@ -264,3 +269,25 @@ async def test_openai_tool_conversion(tmp_path: Path) -> None:
     text = json.dumps(tools)
     assert "anyOf" not in text
     assert '"title"' not in text
+
+
+async def test_loop_repairs_rejected_tool_arguments(tmp_path: Path) -> None:
+    rejected = (
+        400,
+        {"error": {"message": "parameters did not match schema", "code": "tool_use_failed"}},
+    )
+    script: dict[str, list[Reply]] = {
+        "m": [
+            rejected,
+            message(tool_calls=[tool_call("search_items", {"query": "kurta"})]),
+            message("Three kurtas."),
+        ]
+    }
+
+    def check(result: Any, llm: ScriptedLLM) -> None:
+        assert result.error is None
+        assert result.answer == "Three kurtas."
+        assert result.arg_repairs == 1
+        assert "rejected" in llm.bodies[1]["messages"][-1]["content"]
+
+    await run_scripted(tmp_path, script, check)

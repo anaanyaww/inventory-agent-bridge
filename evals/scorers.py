@@ -16,8 +16,10 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 SEED = yaml.safe_load((ROOT / "scripts" / "seed_data.yaml").read_text())
 
-_HYPHENS = dict.fromkeys(
-    [0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xFE63, 0xFF0D], "-"
+_HYPHENS = (
+    dict.fromkeys([0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xFE63, 0xFF0D], "-")
+    | dict.fromkeys([0x2018, 0x2019, 0x02BC, 0x2032], "'")
+    | dict.fromkeys([0x201C, 0x201D], '"')
 )
 _ID_PATTERNS = (
     re.compile(r"\bdt-[a-z]{3}-\d{3}\b"),  # SKUs
