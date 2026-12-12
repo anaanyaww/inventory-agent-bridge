@@ -131,6 +131,7 @@ async def main_async(args: argparse.Namespace) -> int:
                         tool_outputs=[t.output for t in result.tool_calls],
                         error=result.error,
                         defaults=defaults,
+                        tool_args=[t.arguments for t in result.tool_calls],
                     )
                     row = {
                         "run_id": run_id,

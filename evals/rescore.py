@@ -35,6 +35,7 @@ def main() -> int:
                 tool_outputs=[c["output"] for c in calls],
                 error=row["error"],
                 defaults=spec["defaults"],
+                tool_args=[c.get("arguments", {}) for c in calls],
             )
             if verdict.passed != row["passed"]:
                 changed += 1
