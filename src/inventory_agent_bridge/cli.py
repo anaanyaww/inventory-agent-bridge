@@ -115,6 +115,22 @@ async def _quota() -> int:
     return 0
 
 
+async def _serve(toolset: str) -> int:
+    from inventory_agent_bridge.surface.server import Services, build_server
+
+    settings = load_settings()
+    configure_logging(settings.iab_log_level)
+    async with open_runtime(settings) as rt:
+        if not rt.zoho.organization_id:
+            raise ConfigError("No Zoho organization selected; run `uv run iab auth status` first.")
+        services = Services.build(
+            client=rt.zoho, governor=rt.governor, tokens=rt.tokens, data_center=rt.dc.code
+        )
+        server = build_server(services, toolset="all" if toolset == "all" else "read")
+        await server.run_stdio_async()
+    return 0
+
+
 async def _auth_logout(profile: Profile) -> int:
     settings = load_settings()
     async with open_runtime(settings, profile=profile) as rt:
@@ -141,6 +157,13 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", metavar="<command>")
 
     commands.add_parser("quota", help="show Zoho API usage from the local ledger (no API call)")
+    serve = commands.add_parser("serve", help="run the MCP server over stdio")
+    serve.add_argument(
+        "--toolset",
+        choices=["read", "all"],
+        default="read",
+        help="'read' (default) exposes read-only tools; 'all' adds the guarded write tools",
+    )
     auth = commands.add_parser("auth", help="log in to Zoho and manage tokens")
     auth_cmds = auth.add_subparsers(dest="auth_command", metavar="<action>", required=True)
     for name, help_text in (
@@ -168,6 +191,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
     profile = cast(Profile, getattr(args, "profile", "runtime"))
     try:
+        if args.command == "serve":
+            return asyncio.run(_serve(args.toolset))
         if args.command == "quota":
             return asyncio.run(_quota())
         if args.command == "auth":

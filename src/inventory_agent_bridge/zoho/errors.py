@@ -27,6 +27,13 @@ class DailyQuotaExhausted(RateLimited):
     hint = "The daily Zoho API budget is used up. Tell the user; do not retry today."
 
 
+class BadArgument(ZohoError):
+    """The agent passed arguments the connector cannot use (checked before any API call)."""
+
+    agent_code = "invalid_argument"
+    hint = "Fix the arguments as the message says and call again."
+
+
 class WriteNotAllowed(ZohoError):
     agent_code = "invalid_argument"
     hint = "This connector does not perform that write."
@@ -36,6 +43,7 @@ class ZohoApiError(ZohoError):
     def __init__(self, status: int, code: int | None, message: str) -> None:
         self.status = status
         self.code = code
+        self.detail = message
         super().__init__(f"Zoho API error (HTTP {status}, code {code}): {message}")
 
 

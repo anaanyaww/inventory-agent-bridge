@@ -48,8 +48,15 @@ the fake Zoho in `tests/fakes/` copies it.
   copies these fields out (allowlist).
 - The docs list no filters, but **all of these work server-side** (counts checked against the
   seed): `filter_by=Status.Confirmed|Status.Draft`, `status`, `search_text`,
-  `reference_number`, `customer_name`, `salesorder_number`, `date_start` + `date_end`, and
-  `item_id` (orders containing an item). So `search_sales_orders` never needs a client-side scan.
+  `reference_number`, `salesorder_number`, `date_start` + `date_end`, `item_id` (orders
+  containing an item), and `customer_name_contains` / `customer_name_startswith`.
+  `customer_name` itself is an **exact** match ("Rohan" returns 0, "Rohan Das" returns 2);
+  the live smoke test caught this, and the fake Zoho now mirrors it. So `search_sales_orders` never needs a client-side scan.
+- **`filter_by` overrides every other filter.** `filter_by=Status.All&customer_name_contains=Rohan`
+  returns all 18 orders, and `filter_by=Status.Confirmed&customer_name_contains=Vikram` returns 13.
+  Use `status=confirmed|draft` instead: it combines correctly with customer, item and date filters
+  (`item_id + status=confirmed + date_start` returned exactly SEED-013). The fake Zoho mirrors
+  this, so a regression back to `filter_by` fails the tests.
 - Statuses seen: `draft`, `confirmed`. Detail also has `shipped_status` (`pending`),
   `invoiced_status` (`not_invoiced`) and `paid_status`.
 - Detail includes `billing_address`, `shipping_address`, `contact_persons` and other PII.

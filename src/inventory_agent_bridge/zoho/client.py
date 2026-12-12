@@ -13,11 +13,13 @@ Every request: governor slot -> fresh access token -> request. Policies:
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import random
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
@@ -58,6 +60,24 @@ SEED_WRITES: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     ("POST", re.compile(r"^/salesorders$")),
     ("POST", re.compile(r"^/salesorders/\d+/status/confirmed$")),
 )
+
+
+# Per-tool-call counter: set by the MCP layer, incremented for every real HTTP call made while
+# serving that tool call (including from awaited helpers). Cache hits never increment it.
+_CALL_COUNTER: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar(
+    "zoho_call_counter", default=None
+)
+
+
+@contextmanager
+def count_calls() -> Iterator[list[int]]:
+    """`with count_calls() as n: ...` then `n[0]` is the number of Zoho calls made inside."""
+    counter = [0]
+    token = _CALL_COUNTER.set(counter)
+    try:
+        yield counter
+    finally:
+        _CALL_COUNTER.reset(token)
 
 
 @dataclass
@@ -213,6 +233,8 @@ class ZohoClient:
             tokens = await self._tokens.current()
             base = get_datacenter(tokens.dc).inventory_base_url(tokens.api_domain)
             self.stats.calls += 1
+            if (counter := _CALL_COUNTER.get()) is not None:
+                counter[0] += 1
             key = f"{method} {_template(path)}"
             self.stats.by_path[key] = self.stats.by_path.get(key, 0) + 1
             return await self._http.request(
