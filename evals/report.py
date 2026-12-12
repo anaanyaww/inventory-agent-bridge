@@ -45,7 +45,8 @@ def model_summary(all_rows: list[dict[str, Any]]) -> dict[str, Any]:
     by_case: dict[str, list[bool]] = defaultdict(list)
     for r in rows:
         by_case[r["case_id"]].append(r["passed"])
-    repeats = max(len(v) for v in by_case.values())
+    counts = sorted({len(v) for v in by_case.values()})
+    repeats = str(counts[0]) if len(counts) == 1 else f"{counts[0]}-{counts[-1]}"
     cost = [
         (r["prompt_tokens"] * price["input"] + r["completion_tokens"] * price["output"]) / 1e6
         for r in rows
@@ -98,7 +99,7 @@ def render(rows: list[dict[str, Any]]) -> str:
         "# Evaluation",
         "",
         f"Generated {datetime.now(IST):%Y-%m-%d %H:%M} IST at commit `{git_sha()}`; runs used "
-        f"commits {', '.join(sorted({r.get('commit', '?') for r in rows}))}; "
+        f"commits {', '.join(sorted({r.get('commit', 'untracked') for r in rows}))}; "
         f"backend: {', '.join(backends)}; "
         f"run ids: {', '.join(sorted({r['run_id'] for r in rows}))}.",
         "",
@@ -123,7 +124,7 @@ def render(rows: list[dict[str, Any]]) -> str:
             continue
         usd = s["shadow_usd_per_answer"]
         lines.append(
-            f"| `{s['model']}` | {s['runs']} ({s['cases']} cases x {s['repeats']})"
+            f"| `{s['model']}` | {s['runs']} ({s['cases']} cases, {s['repeats']} runs each)"
             + (f", +{s['unscored']} unscored" if s["unscored"] else "")
             + " "
             f"| {s['pass_at_1']:.0%} | {s['pass_all_k']:.0%} "

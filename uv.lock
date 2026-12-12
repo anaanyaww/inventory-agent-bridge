@@ -753,7 +753,7 @@ wheels = [
 
 [[package]]
 name = "inventory-agent-bridge"
-version = "0.0.1"
+version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },

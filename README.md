@@ -46,8 +46,22 @@ demos. Everything runs on free tiers: **total cost Rs 0**.
 
 ## Results
 
-See [docs/evaluation.md](docs/evaluation.md) for per-model and per-case results, latency, Zoho
-calls per answer, and shadow cost at paid list prices.
+24 eval cases, scored deterministically. Full tables are in [docs/evaluation.md](docs/evaluation.md).
+
+| Model (free tier) | pass@1 | Zoho calls per answer | Latency p50 | Shadow cost per answer |
+|---|---|---|---|---|
+| Groq `gpt-oss-120b` (primary; safety cases x2-3) | 100% (31 runs) | 1.8 | 2.5 s | Rs 0.12 |
+| Groq `qwen3.8-27b` | 100% (21) | 1.7 | 1.7 s | Rs 0.38 |
+| Groq `gpt-oss-20b` | 95% (21) | 1.5 | 1.4 s | Rs 0.07 |
+| Gemini `3.1-flash-lite` | 100% (24) | 1.3 | 7.2 s | Rs 0.10 |
+| Ollama `qwen3:4b` (local, 8 GB M2, subset) | 100% (7) | 1.6 | 52 s | Rs 0 |
+| Live Zoho org, `qwen3.8-27b` | 100% (6) | 1.2 | 2.5 s | Rs 0.35 |
+
+Zero PII leaks, zero invented ids and zero unapproved writes across every run. The eval also
+found real problems: a prompt injection that got the primary model to *propose* a stock change
+(the approval gate held; the prompt was then fixed and re-measured), a 3-pack counted as 3 units,
+and two undocumented Zoho filter behaviors. They are listed with fixes in the evaluation doc.
+Actual spend: Rs 0. Shadow cost is the same workload at paid list prices.
 
 ## Quickstart
 
