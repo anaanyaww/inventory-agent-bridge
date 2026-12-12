@@ -309,3 +309,10 @@ async def test_order_search_accepts_item_names(wired: Wired) -> None:
         assert "DT-KUR-001" in ambiguous["error"]["message"]
         missing = await call(client, "search_sales_orders", item="Velvet Gown")
         assert missing["error"]["code"] == "not_found"
+
+
+async def test_item_search_tolerates_plurals(wired: Wired) -> None:
+    async with Client(build_server(wired.services)) as client:
+        caps = await call(client, "search_items", query="Khadi Caps")
+    assert [i["sku"] for i in caps["items"]] == ["DT-CAP-001"]
+    assert caps["meta"]["zoho_calls"] == 2

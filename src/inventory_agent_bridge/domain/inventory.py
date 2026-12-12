@@ -73,6 +73,13 @@ class InventoryService:
         params["sku" if exact_sku else "search_text"] = query
         payload, hit = await self._get("/items", params)
         items = [ItemSummary.from_zoho(r) for r in payload.get("items", [])]
+        if not items and not exact_sku and page == 1 and len(query) > 3 and query[-1] in "sS":
+            # Zoho's search is a plain substring match: "Khadi Caps" misses "Khadi Cap".
+            # Small models often give up after one empty search, so retry the singular once.
+            params["search_text"] = query[:-1]
+            payload, hit2 = await self._get("/items", params)
+            items = [ItemSummary.from_zoho(r) for r in payload.get("items", [])]
+            hit = hit and hit2
         return items, page_from(payload, page, per_page), hit
 
     async def item_id_for_sku(self, sku: str) -> tuple[str, bool]:

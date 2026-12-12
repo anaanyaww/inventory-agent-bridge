@@ -291,3 +291,14 @@ async def test_loop_repairs_rejected_tool_arguments(tmp_path: Path) -> None:
         assert "rejected" in llm.bodies[1]["messages"][-1]["content"]
 
     await run_scripted(tmp_path, script, check)
+
+
+async def test_local_qwen3_gets_no_think_and_room_to_answer() -> None:
+    llm = ScriptedLLM({"qwen3:4b": [message("4")]})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(llm.handler)) as http:
+        await ChatClient(settings(), http).complete(
+            ModelRef("ollama", "qwen3:4b"), [{"role": "user", "content": "2+2"}], []
+        )
+    body = llm.bodies[0]
+    assert body["messages"][0] == {"role": "system", "content": "/no_think"}
+    assert body["max_tokens"] == 4096

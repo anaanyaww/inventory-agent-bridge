@@ -28,6 +28,7 @@ class ProviderSpec:
     key_field: str | None  # Settings attribute holding the API key
     supports_tool_choice: bool
     rpm: int  # pacing so we never trip the free tier's per-minute cap
+    min_output_tokens: int = 0  # local reasoning models need room to think *and* answer
 
 
 PROVIDERS: Final[dict[str, ProviderSpec]] = {
@@ -39,7 +40,7 @@ PROVIDERS: Final[dict[str, ProviderSpec]] = {
         True,
         5,
     ),
-    "ollama": ProviderSpec("ollama", "http://127.0.0.1:11434/v1", None, False, 600),
+    "ollama": ProviderSpec("ollama", "http://127.0.0.1:11434/v1", None, False, 600, 4096),
 }
 
 
@@ -128,11 +129,15 @@ class ChatClient:
         spec = PROVIDERS[ref.provider]
         pacer = self._pacers.setdefault(str(ref), _Pacer(60.0 / spec.rpm))
         self.paced_s += await pacer.wait()
+        if ref.provider == "ollama" and ref.model.startswith("qwen3"):
+            # qwen3 thinks by default; without this its reasoning can use the whole output
+            # budget and return empty content (seen in the first local eval run).
+            messages = [{"role": "system", "content": "/no_think"}, *messages]
         body: dict[str, Any] = {
             "model": ref.model,
             "messages": messages,
             "temperature": 0,
-            "max_tokens": max_tokens,
+            "max_tokens": max(max_tokens, spec.min_output_tokens),
         }
         if tools:
             body["tools"] = tools
