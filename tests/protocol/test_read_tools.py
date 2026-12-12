@@ -223,8 +223,10 @@ async def test_not_found_and_argument_errors(wired: Wired) -> None:
         unknown_sku = await call(client, "get_item", sku="NOPE-1")
         assert unknown_sku["error"]["code"] == "not_found"
         assert "NOPE-1" in unknown_sku["error"]["message"]
-        both = await call(client, "get_item", item_id="1", sku="X")
+        both = await call(client, "get_item", item_id="1", sku="DT-KUR-002")
         assert both["error"]["code"] == "invalid_argument"
+        neither = await call(client, "get_item")
+        assert neither["error"]["code"] == "invalid_argument"
 
 
 async def test_schema_violation_is_rejected_before_zoho(wired: Wired) -> None:
@@ -316,3 +318,10 @@ async def test_item_search_tolerates_plurals(wired: Wired) -> None:
         caps = await call(client, "search_items", query="Khadi Caps")
     assert [i["sku"] for i in caps["items"]] == ["DT-CAP-001"]
     assert caps["meta"]["zoho_calls"] == 2
+
+
+async def test_get_item_accepts_matching_id_and_sku(wired: Wired) -> None:
+    item_id = next(i["item_id"] for i in wired.fake.items.values() if i["sku"] == "DT-KUR-002")
+    async with Client(build_server(wired.services)) as client:
+        both = await call(client, "get_item", item_id=item_id, sku="DT-KUR-002")
+    assert both["item"]["sku"] == "DT-KUR-002"

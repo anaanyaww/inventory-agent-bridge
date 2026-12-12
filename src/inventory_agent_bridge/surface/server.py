@@ -31,7 +31,6 @@ from inventory_agent_bridge.surface.schemas import (
     StatusResult,
 )
 from inventory_agent_bridge.zoho.client import ZohoClient
-from inventory_agent_bridge.zoho.errors import BadArgument
 from inventory_agent_bridge.zoho.governor import RateGovernor
 
 Toolset = Literal["read", "all"]
@@ -221,10 +220,6 @@ def build_server(
     ) -> Annotated[CallToolResult, ItemResult]:
         """One item's full stock picture (on hand, committed, available for sale), prices and
         description. Pass item_id or sku."""
-        if (item_id is None) == (sku is None):
-            return error_result(
-                "invalid_argument", "Pass exactly one of item_id or sku.", "Call again."
-            )
 
         async def body() -> tuple[ItemResult, bool]:
             item, hit = await inv.get_item(item_id=item_id, sku=sku)
@@ -357,12 +352,8 @@ def _add_write_tools(server: MCPServer, services: Services, runner: ToolRunner) 
     inv = services.inventory
 
     async def resolve(item_id: str | None, sku: str | None) -> str:
-        if item_id is not None and sku is None:
-            return item_id
-        if sku is not None and item_id is None:
-            found, _ = await inv.item_id_for_sku(sku)
-            return found
-        raise BadArgument("Pass exactly one of item_id or sku.")
+        found, _ = await inv.resolve_id(item_id=item_id, sku=sku)
+        return found
 
     async def propose_stock_adjustment(
         quantity_delta: Annotated[

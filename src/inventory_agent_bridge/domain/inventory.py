@@ -105,15 +105,22 @@ class InventoryService:
         names = ", ".join(f"{m.sku} ({m.name})" for m in matches[:5])
         raise BadArgument(f"{item!r} matches several items: {names}. Pass one SKU.")
 
+    async def resolve_id(self, *, item_id: str | None, sku: str | None) -> tuple[str, bool]:
+        """item_id, sku, or both. Agents often send both; accept them if they agree."""
+        if sku is None:
+            if item_id is None:
+                raise BadArgument("Pass item_id or sku.")
+            return item_id, True
+        found, hit = await self.item_id_for_sku(sku)
+        if item_id is not None and item_id != found:
+            raise BadArgument(f"item_id {item_id} and sku {sku!r} refer to different items.")
+        return found, hit
+
     async def get_item(
         self, *, item_id: str | None = None, sku: str | None = None
     ) -> tuple[ItemDetail, bool]:
-        hits = True
-        if item_id is None:
-            if not sku:
-                raise BadArgument("Pass either item_id or sku.")
-            item_id, hits = await self.item_id_for_sku(sku)
-        payload, hit = await self._get(f"/items/{item_id}")
+        resolved, hits = await self.resolve_id(item_id=item_id, sku=sku)
+        payload, hit = await self._get(f"/items/{resolved}")
         return ItemDetail.from_zoho(payload["item"]), hits and hit
 
     async def low_stock_report(self, *, limit: int = 20) -> LowStockReport:
