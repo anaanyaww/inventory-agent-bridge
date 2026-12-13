@@ -4,10 +4,10 @@ An MCP connector that lets AI agents work with a merchant's **Zoho Inventory**: 
 order questions from live data, and propose stock corrections that a person approves before
 anything changes.
 
-Built to the constraints a real merchant deployment has: OAuth with refresh across Zoho's data
-centers, a strict free-plan API quota (1000 calls/day, and the whole org is blocked if you exceed
-100/min), customer privacy, prompt injection in record text, and proof through evals rather than
-demos. Everything runs on free tiers: **total cost Rs 0**.
+It covers what a real merchant deployment needs: OAuth with refresh across Zoho's data centers,
+built-in rate limiting, customer privacy, protection against prompt injection in record text, and
+evals that measure the agent's answers. The whole setup runs on free tiers and costs Rs 0 in
+API spend.
 
 ```
  MCP client (desktop app, IDE, CLI agent)       demo agent / eval harness (Groq, Gemini, Ollama)
@@ -24,10 +24,10 @@ demos. Everything runs on free tiers: **total cost Rs 0**.
 
 ## What's interesting here
 
-- **Quota is treated as a hard resource.** Zoho sends no rate-limit headers, so a SQLite ledger
-  shared by every local process (the MCP server, CLI, evals) keeps all of them under the caps. A
-  tool call that would have to wait more than 3 s returns `rate_limited` with `retry_after_s`
-  instead of hanging the agent. Every result reports the Zoho calls it cost.
+- **Built-in rate limiting.** A small local ledger shared by the MCP server, the CLI and the evals
+  keeps API usage within Zoho's limits. A tool call that would have to wait returns
+  `rate_limited` with `retry_after_s` instead of hanging the agent, and every result reports the
+  Zoho calls it used.
 - **The API was probed, not trusted.** A live probe found that the sales-order list supports
   filters the docs don't mention; that `filter_by` silently overrides every other filter; that
   `customer_name` is exact-match; and that Zoho's low-stock filter ignores stock already promised

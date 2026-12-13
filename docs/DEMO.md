@@ -11,8 +11,8 @@ uv run iab auth status     # data center, token lifetime, scopes, organization
 uv run iab quota           # calls used in the last minute and the last 24 h
 ```
 
-Talking point: Zoho sends no rate-limit headers and blocks the whole org at 100 calls/min, so
-every local process shares one ledger and the connector stays at 60/min and 800/day.
+Every local process shares one usage ledger, so the server, CLI and evals together stay within
+Zoho's rate limits.
 
 ## 2. Every read tool over stdio
 
