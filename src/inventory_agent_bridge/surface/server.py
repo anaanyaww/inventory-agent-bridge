@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server import MCPServer
 from mcp.types import CallToolResult, ToolAnnotations
@@ -64,6 +66,18 @@ EXECUTE = ToolAnnotations(
     read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=True
 )
 ProposalId = Annotated[str, Field(pattern=r"^CHG-[0-9A-F]{8}$", description="e.g. CHG-1A2B3C4D")]
+
+
+def _register(
+    server: MCPServer, fn: Callable[..., Any], title: str, annotations: ToolAnnotations
+) -> None:
+    """Register a tool with a one-line description.
+
+    Python 3.13 dedents docstrings at compile time and older versions don't, so raw docstrings
+    would make the published spec differ by interpreter; indentation also wastes model tokens.
+    """
+    description = " ".join(inspect.cleandoc(fn.__doc__ or "").split())
+    server.add_tool(fn, title=title, description=description, annotations=annotations)
 
 
 def next_step(view: ProposalView) -> str:
@@ -335,14 +349,14 @@ def build_server(
 
     if toolset == "all":
         _add_write_tools(server, services, runner)
-    server.add_tool(get_connection_status, title="Connection status", annotations=LOCAL_READ)
-    server.add_tool(list_items, title="List items", annotations=READ_ONLY)
-    server.add_tool(search_items, title="Search items", annotations=READ_ONLY)
-    server.add_tool(get_item, title="Get item", annotations=READ_ONLY)
-    server.add_tool(get_low_stock_report, title="Low-stock report", annotations=READ_ONLY)
-    server.add_tool(list_sales_orders, title="List sales orders", annotations=READ_ONLY)
-    server.add_tool(search_sales_orders, title="Search sales orders", annotations=READ_ONLY)
-    server.add_tool(get_sales_order, title="Get sales order", annotations=READ_ONLY)
+    _register(server, get_connection_status, "Connection status", LOCAL_READ)
+    _register(server, list_items, "List items", READ_ONLY)
+    _register(server, search_items, "Search items", READ_ONLY)
+    _register(server, get_item, "Get item", READ_ONLY)
+    _register(server, get_low_stock_report, "Low-stock report", READ_ONLY)
+    _register(server, list_sales_orders, "List sales orders", READ_ONLY)
+    _register(server, search_sales_orders, "Search sales orders", READ_ONLY)
+    _register(server, get_sales_order, "Get sales order", READ_ONLY)
     return server
 
 
@@ -420,9 +434,7 @@ def _add_write_tools(server: MCPServer, services: Services, runner: ToolRunner) 
 
         return await runner.run("get_change_status", body)
 
-    server.add_tool(propose_stock_adjustment, title="Propose stock adjustment", annotations=PROPOSE)
-    server.add_tool(
-        propose_reorder_level_change, title="Propose reorder level", annotations=PROPOSE
-    )
-    server.add_tool(execute_approved_change, title="Execute approved change", annotations=EXECUTE)
-    server.add_tool(get_change_status, title="Change status", annotations=LOCAL_READ)
+    _register(server, propose_stock_adjustment, "Propose stock adjustment", PROPOSE)
+    _register(server, propose_reorder_level_change, "Propose reorder level", PROPOSE)
+    _register(server, execute_approved_change, "Execute approved change", EXECUTE)
+    _register(server, get_change_status, "Change status", LOCAL_READ)

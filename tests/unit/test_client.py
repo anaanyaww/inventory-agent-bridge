@@ -61,9 +61,8 @@ async def env(tmp_path: Path, clock: FakeClock) -> AsyncIterator[Env]:
         tokens = TokenManager(
             oauth=oauth, store=store, key="k", lock_path=tmp_path / "t.lock", clock=clock
         )
-        governor = RateGovernor(
-            Store(tmp_path / "state"), scope="in:test", limits=Limits(per_minute=100)
-        )
+        state = Store(tmp_path / "state")
+        governor = RateGovernor(state, scope="in:test", limits=Limits(per_minute=100))
         client = ZohoClient(
             http=http,
             tokens=tokens,
@@ -73,7 +72,10 @@ async def env(tmp_path: Path, clock: FakeClock) -> AsyncIterator[Env]:
             jitter=lambda: 0.0,
             deadline_s=2,
         )
-        yield Env(fake, client, slept)
+        try:
+            yield Env(fake, client, slept)
+        finally:
+            state.close()
 
 
 async def test_get_sends_org_id_and_token_and_counts_calls(env: Env) -> None:

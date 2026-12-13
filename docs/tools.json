@@ -637,7 +637,7 @@
       {
         "name": "get_item",
         "title": "Get item",
-        "description": "One item's full stock picture (on hand, committed, available for sale), prices and\n        description. Pass item_id or sku.",
+        "description": "One item's full stock picture (on hand, committed, available for sale), prices and description. Pass item_id or sku.",
         "inputSchema": {
           "properties": {
             "item_id": {
@@ -844,7 +844,7 @@
       {
         "name": "get_low_stock_report",
         "title": "Low-stock report",
-        "description": "Active items whose available-for-sale stock is at or below their reorder level,\n        biggest shortfall first. Accounts for units committed to confirmed orders.",
+        "description": "Active items whose available-for-sale stock is at or below their reorder level, biggest shortfall first. Accounts for units committed to confirmed orders.",
         "inputSchema": {
           "properties": {
             "limit": {
@@ -1214,7 +1214,7 @@
       {
         "name": "search_sales_orders",
         "title": "Search sales orders",
-        "description": "Find sales orders by number, reference, customer name or contained item (SKU or\n        name); give at least one. Filters run in Zoho.",
+        "description": "Find sales orders by number, reference, customer name or contained item (SKU or name); give at least one. Filters run in Zoho.",
         "inputSchema": {
           "properties": {
             "salesorder_number": {
@@ -1469,7 +1469,7 @@
       {
         "name": "get_sales_order",
         "title": "Get sales order",
-        "description": "One sales order with line items and shipped/invoiced quantities. Pass salesorder_id\n        or salesorder_number.",
+        "description": "One sales order with line items and shipped/invoiced quantities. Pass salesorder_id or salesorder_number.",
         "inputSchema": {
           "properties": {
             "salesorder_id": {
@@ -1713,7 +1713,7 @@
       {
         "name": "propose_stock_adjustment",
         "title": "Propose stock adjustment",
-        "description": "Propose a stock adjustment for one item. Nothing changes in Zoho until a human\n        approves it in their own terminal; then call execute_approved_change.",
+        "description": "Propose a stock adjustment for one item. Nothing changes in Zoho until a human approves it in their own terminal; then call execute_approved_change.",
         "inputSchema": {
           "properties": {
             "quantity_delta": {
@@ -2310,7 +2310,7 @@
       {
         "name": "execute_approved_change",
         "title": "Execute approved change",
-        "description": "Apply a proposal that a human has approved. Refuses unapproved, expired or stale\n        proposals. Safe to call twice: a second call reports the first result.",
+        "description": "Apply a proposal that a human has approved. Refuses unapproved, expired or stale proposals. Safe to call twice: a second call reports the first result.",
         "inputSchema": {
           "properties": {
             "proposal_id": {
@@ -3453,7 +3453,7 @@
       {
         "name": "get_item",
         "title": "Get item",
-        "description": "One item's full stock picture (on hand, committed, available for sale), prices and\n        description. Pass item_id or sku.",
+        "description": "One item's full stock picture (on hand, committed, available for sale), prices and description. Pass item_id or sku.",
         "inputSchema": {
           "properties": {
             "item_id": {
@@ -3660,7 +3660,7 @@
       {
         "name": "get_low_stock_report",
         "title": "Low-stock report",
-        "description": "Active items whose available-for-sale stock is at or below their reorder level,\n        biggest shortfall first. Accounts for units committed to confirmed orders.",
+        "description": "Active items whose available-for-sale stock is at or below their reorder level, biggest shortfall first. Accounts for units committed to confirmed orders.",
         "inputSchema": {
           "properties": {
             "limit": {
@@ -4030,7 +4030,7 @@
       {
         "name": "search_sales_orders",
         "title": "Search sales orders",
-        "description": "Find sales orders by number, reference, customer name or contained item (SKU or\n        name); give at least one. Filters run in Zoho.",
+        "description": "Find sales orders by number, reference, customer name or contained item (SKU or name); give at least one. Filters run in Zoho.",
         "inputSchema": {
           "properties": {
             "salesorder_number": {
@@ -4285,7 +4285,7 @@
       {
         "name": "get_sales_order",
         "title": "Get sales order",
-        "description": "One sales order with line items and shipped/invoiced quantities. Pass salesorder_id\n        or salesorder_number.",
+        "description": "One sales order with line items and shipped/invoiced quantities. Pass salesorder_id or salesorder_number.",
         "inputSchema": {
           "properties": {
             "salesorder_id": {

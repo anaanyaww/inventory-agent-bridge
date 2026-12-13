@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import multiprocessing
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,9 +25,21 @@ class Clock:
         self.t += seconds
 
 
+_OPEN: list[Store] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_stores() -> Iterator[None]:
+    yield
+    while _OPEN:
+        _OPEN.pop().close()
+
+
 def make(tmp_path: Path, clock: Clock, **limits: float) -> RateGovernor:
+    store = Store(tmp_path / "s")
+    _OPEN.append(store)
     return RateGovernor(
-        Store(tmp_path / "s"),
+        store,
         scope="in:test",
         limits=Limits(**limits),  # type: ignore[arg-type]
         clock=clock,
@@ -131,9 +144,8 @@ async def test_snapshot_and_prune(tmp_path: Path) -> None:
 
 def _worker(state_dir: str, attempts: int, results: multiprocessing.Queue[int]) -> None:
     async def run() -> int:
-        gov = RateGovernor(
-            Store(Path(state_dir)), scope="in:mp", limits=Limits(per_minute=10, max_wait_s=0)
-        )
+        store = Store(Path(state_dir))
+        gov = RateGovernor(store, scope="in:mp", limits=Limits(per_minute=10, max_wait_s=0))
         ok = 0
         for _ in range(attempts):
             try:
@@ -141,6 +153,7 @@ def _worker(state_dir: str, attempts: int, results: multiprocessing.Queue[int]) 
                     ok += 1
             except RateLimited:
                 pass
+        store.close()
         return ok
 
     results.put(asyncio.run(run()))
