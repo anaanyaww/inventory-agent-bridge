@@ -4,7 +4,7 @@ A scripted tour that shows the connector doing real work against a live Zoho org
 the quickstart in the README is done (login, organization selected, demo data seeded). The
 whole walkthrough costs about 30 Zoho API calls.
 
-## 1. Connection and quota (no API calls)
+## 1. Connection and quota (1 API call)
 
 ```bash
 uv run iab auth status     # data center, token lifetime, scopes, organization
