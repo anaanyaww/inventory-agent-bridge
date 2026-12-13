@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import secrets
 import time
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +53,18 @@ Status = Literal[
 ]
 
 TTL_S = 15 * 60
+
+# Models often print ids with typographic dashes (e.g. U+2011 non-breaking hyphen); people then
+# copy them into the CLI. Fold every dash-like character to "-" before looking an id up.
+_DASHES = dict.fromkeys(
+    [0x2010, 0x2011, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0xFE58, 0xFE63, 0xFF0D], "-"
+)
+
+
+def normalize_proposal_id(raw: str) -> str:
+    return unicodedata.normalize("NFKC", raw).translate(_DASHES).strip().upper()
+
+
 REASON_TEXT: dict[str, str] = {
     "damaged": "Damaged goods",
     "stocktake_correction": "Stocktake correction",
@@ -221,6 +234,7 @@ class ChangeService:
 
     # ------------------------------------------------------------------ human (CLI only)
     def approve(self, proposal_id: str, *, approver: str, typed_sku: str) -> ProposalView:
+        proposal_id = normalize_proposal_id(proposal_id)
         row = self._require(proposal_id)
         self._expire_if_needed(row)
         if row.status != "pending_approval":
@@ -239,6 +253,7 @@ class ChangeService:
         return self._require(proposal_id).view()
 
     def reject(self, proposal_id: str, *, approver: str) -> ProposalView:
+        proposal_id = normalize_proposal_id(proposal_id)
         row = self._require(proposal_id)
         if row.status not in ("pending_approval", "approved"):
             raise ChangeError("invalid_argument", f"Proposal is {row.status}.", "")
@@ -249,6 +264,7 @@ class ChangeService:
     # ------------------------------------------------------------------ execute (agent)
     async def execute(self, proposal_id: str) -> tuple[ProposalView, bool]:
         """Returns (view, already_executed)."""
+        proposal_id = normalize_proposal_id(proposal_id)
         row = self._require(proposal_id)
         self._expire_if_needed(row)
         if row.status == "executed":
@@ -415,7 +431,7 @@ class ChangeService:
             "SELECT id, kind, item_id, sku, name, payload, precondition, status, created_at, "
             "expires_at, approved_by, approved_at, executed_at, zoho_ref, result "
             "FROM proposals WHERE id=?",
-            (proposal_id.strip().upper(),),
+            (normalize_proposal_id(proposal_id),),
         ).fetchone()
         if row is None:
             raise ChangeError("not_found", f"No proposal {proposal_id!r}.", "Check the id.")

@@ -259,3 +259,15 @@ async def test_proposal_ids_are_validated_by_schema(wired: Wired) -> None:
 def test_cli_refuses_to_approve_without_a_terminal(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["changes", "approve", "CHG-00000000"]) == 1  # pytest's stdin is not a TTY
     assert "interactive terminal" in capsys.readouterr().err
+
+
+async def test_ids_copied_with_typographic_dashes_still_work(wired: Wired) -> None:
+    svc = changes(wired)
+    item = sku_item(wired, "DT-SOC-001")
+    view = await svc.propose_adjustment(item_id=item["item_id"], delta=1, reason="lost", note=None)
+    pasted = " " + view.proposal_id.replace("-", "\u2011").lower() + " "  # as copied from a chat
+    approved = svc.approve(pasted, approver="human", typed_sku="DT-SOC-001")
+    assert approved.status == "approved"
+    done, _ = await svc.execute(view.proposal_id.replace("-", "\u2013"))
+    assert done.status == "executed"
+    assert svc.get(pasted).status == "executed"
