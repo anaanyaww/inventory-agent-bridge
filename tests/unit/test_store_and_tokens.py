@@ -46,3 +46,50 @@ def test_memory_store_and_key(clock: FakeClock) -> None:
     store.delete(key)
     store.delete(key)  # idempotent
     assert store.load(key) is None
+
+
+def test_store_waits_for_a_competing_process_during_startup(tmp_path: Path) -> None:
+    """Regression: two processes opening a fresh database at once hit 'database is locked'."""
+    import sqlite3
+    import threading
+
+    state = tmp_path / "race"
+    state.mkdir(mode=0o700)
+    blocker = sqlite3.connect(state / "state.db", isolation_level=None, check_same_thread=False)
+    blocker.execute("BEGIN EXCLUSIVE")  # like another process mid-way through its first open
+    release = threading.Timer(0.3, lambda: blocker.execute("COMMIT"))
+    release.start()
+    try:
+        with Store(state) as store:
+            store.set("k", "v")
+            assert store.get("k") == "v"
+            mode = store.conn.execute("PRAGMA journal_mode").fetchone()[0]
+            assert mode == "wal"
+    finally:
+        release.join()
+        blocker.close()
+
+
+def test_retry_locked_gives_up_and_reraises_other_errors() -> None:
+    import sqlite3
+
+    import pytest
+
+    from inventory_agent_bridge.store import retry_locked
+
+    calls = 0
+
+    def always_locked() -> None:
+        nonlocal calls
+        calls += 1
+        raise sqlite3.OperationalError("database is locked")
+
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        retry_locked(always_locked, timeout_s=0.1)
+    assert calls > 1
+
+    def other() -> None:
+        raise sqlite3.OperationalError("no such table: x")
+
+    with pytest.raises(sqlite3.OperationalError, match="no such table"):
+        retry_locked(other)

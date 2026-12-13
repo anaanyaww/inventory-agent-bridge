@@ -184,7 +184,7 @@ class ChangeService:
         self._client = client
         self._inventory = inventory
         self._db = store.conn
-        self._db.executescript(_SCHEMA)
+        store.executescript(_SCHEMA)
         self.max_abs_adjust = max_abs_adjust
         self.daily_write_cap = daily_write_cap
         self._clock = clock

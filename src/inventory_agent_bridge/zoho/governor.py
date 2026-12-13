@@ -73,7 +73,7 @@ class RateGovernor:
         self._clock = clock
         self._sleep = sleep
         self._semaphore = asyncio.Semaphore(self.limits.concurrency)
-        self._db.executescript(
+        store.executescript(
             """
             CREATE TABLE IF NOT EXISTS quota_ledger (
                 scope TEXT NOT NULL,
