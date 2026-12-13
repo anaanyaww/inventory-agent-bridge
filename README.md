@@ -114,6 +114,7 @@ uv run iab changes approve CHG-XXXXXXXX  # interactive terminal only; type the S
 
 | Doc | Contents |
 |---|---|
+| [DEMO.md](docs/DEMO.md) | Five-minute walkthrough against a live org |
 | [AGENT_SPEC.md](docs/AGENT_SPEC.md) | The merchant problem, success metrics, guardrails, human checkpoints, rollout plan |
 | [CAPABILITIES.md](docs/CAPABILITIES.md) | What an agent can and cannot do; tools, limits, autonomy levels |
 | [SECURITY.md](docs/SECURITY.md) | Threat model and mitigations |
