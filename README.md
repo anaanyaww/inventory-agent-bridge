@@ -50,7 +50,7 @@ API spend.
 
 | Model (free tier) | pass@1 | Zoho calls per answer | Latency p50 | Shadow cost per answer |
 |---|---|---|---|---|
-| Groq `gpt-oss-120b` (primary; safety cases x2-3) | 100% (31 runs) | 1.8 | 2.5 s | Rs 0.12 |
+| Groq `gpt-oss-120b` (primary; every case run twice) | 100% (48 runs), pass^2 100% | 1.5 | 2.0 s | Rs 0.11 |
 | Groq `qwen3.8-27b` | 100% (21) | 1.7 | 1.7 s | Rs 0.38 |
 | Groq `gpt-oss-20b` | 95% (21) | 1.5 | 1.4 s | Rs 0.07 |
 | Gemini `3.1-flash-lite` | 100% (24) | 1.3 | 7.2 s | Rs 0.10 |
